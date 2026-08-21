@@ -42,6 +42,10 @@ CONTENT_TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
     ".svg": "image/svg+xml",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".avif": "image/avif",
     ".ico": "image/x-icon",
     ".png": "image/png",
     ".webmanifest": "application/manifest+json",
@@ -273,7 +277,8 @@ class Handler(BaseHTTPRequestHandler):
 
         body = target.read_bytes()
         suffix = target.suffix.lower()
-        cache = "no-cache"  # демо: файли дрібні, а несвіжий JS плутає більше, ніж економить
+        cache = ("public, max-age=604800" if rel.startswith("posters/")
+                 else "no-cache")  # демо: несвіжий JS плутає більше, ніж економить
         self.send_response(200)
         self._base_headers(CONTENT_TYPES.get(suffix, "application/octet-stream"),
                            len(body), cache)

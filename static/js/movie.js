@@ -85,7 +85,7 @@ function render() {
                 el('a', { class: 'btn btn--ghost btn--sm', href: '/', text: '← до афіші' }),
             ]),
         ]),
-        el('article', { class: 'movie', style: 'align-items:start' }, [
+        el('article', { class: 'movie movie--detail' }, [
             poster(movie),
             el('div', { style: 'min-width:0' }, [
                 el('div', { class: 'movie__meta' }, [

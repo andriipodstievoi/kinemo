@@ -73,15 +73,44 @@ function picker(cinemas, onChange) {
     ]);
 }
 
-/** Постер без картинки: градієнт бренду фільму плюс назва. */
+/**
+ * Постер фільму. Якщо справжнє зображення завантажене (див. tools/fetch_posters.py),
+ * показуємо його; інакше лишається намальований — з типографікою, а не порожня пляма.
+ * Картинка кладеться поверх намальованого, тож поки вона вантажиться або якщо
+ * файл зник, картка все одно виглядає закінченою.
+ */
 export function poster(movie, extraClass = '') {
-    return el('div', {
-        class: `poster ${extraClass}`,
-        style: `background: linear-gradient(158deg, ${movie.accent} 0%, ${movie.accent_2} 78%);`,
-    }, [
-        movie.badge ? el('span', { class: 'poster__badge', text: movie.badge }) : null,
-        el('span', { class: 'poster__title', text: movie.title }),
+    const art = el('div', { class: 'poster__art' }, [
+        el('span', { class: 'poster__type', text: movie.title }),
+        movie.original_title && movie.original_title !== movie.title
+            ? el('span', { class: 'poster__orig', text: movie.original_title }) : null,
+        el('span', { class: 'poster__rule' }),
+        el('span', {
+            class: 'poster__foot',
+            text: [movie.genre, movie.year, movie.age_rating].filter(Boolean).join(' · '),
+        }),
     ]);
+
+    const node = el('div', {
+        class: `poster ${extraClass}`,
+        style: `--p1:${movie.accent}; --p2:${movie.accent_2}`,
+    }, [art]);
+
+    if (movie.poster_url) {
+        const image = el('img', {
+            class: 'poster__img',
+            src: movie.poster_url,
+            alt: `Постер фільму «${movie.title}»`,
+            loading: 'lazy',
+            decoding: 'async',
+        });
+        image.addEventListener('error', () => image.remove());
+        image.addEventListener('load', () => image.classList.add('poster__img--on'));
+        node.appendChild(image);
+    }
+
+    if (movie.badge) node.appendChild(el('span', { class: 'poster__badge', text: movie.badge }));
+    return node;
 }
 
 
@@ -111,7 +140,8 @@ function footer() {
             ]),
             el('div', { class: 'footer__note' }, [
                 'Демонстраційний проєкт. Фільми в афіші — справжні, ті, що йдуть у прокаті '
-                + 'зараз; сеанси, ціни, зали й наявність місць вигадані. Оплата не проводиться.',
+                + 'зараз; сеанси, ціни, зали й наявність місць вигадані. Оплата не проводиться. '
+                + 'Постери — з бази The Movie Database (TMDB); TMDB не схвалює цей проєкт.',
             ]),
         ]),
     ]);

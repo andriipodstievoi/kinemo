@@ -63,6 +63,7 @@ CREATE TABLE IF NOT EXISTS movies (
     director       TEXT    NOT NULL DEFAULT '',
     year           INTEGER NOT NULL DEFAULT 2026,
     synopsis       TEXT    NOT NULL DEFAULT '',
+    poster_url     TEXT    NOT NULL DEFAULT '',   -- локальний файл, якщо постер завантажено
     accent         TEXT    NOT NULL DEFAULT '#e11d34',
     accent_2       TEXT    NOT NULL DEFAULT '#2a1620',
     status         TEXT    NOT NULL DEFAULT 'now',  -- now | soon

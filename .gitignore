@@ -4,3 +4,7 @@ data/*.db-shm
 __pycache__/
 *.pyc
 .venv/
+
+# Постери — захищені зображення, у репозиторії їм не місце.
+# Заповнюються локально: python -m tools.fetch_posters
+static/posters/

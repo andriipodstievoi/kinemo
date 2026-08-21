@@ -484,7 +484,7 @@ def _booking_row(code: str):
     booking = db.query_one(
         "SELECT b.*, st.starts_at, st.format, st.language, st.movie_id,"
         "       m.title, m.original_title, m.genre, m.duration_min, m.age_rating,"
-        "       m.accent, m.accent_2,"
+        "       m.accent, m.accent_2, m.poster_url, m.year,"
         "       h.id AS hall_id, h.name AS hall_name, h.kind AS hall_kind, h.vip_only,"
         "       h.food_service AS hall_food_service,"
         "       c.id AS cinema_id, c.name AS cinema_name, c.address, c.city"
@@ -564,6 +564,8 @@ def _ticket_body(booking) -> dict:
             "age_rating": booking["age_rating"],
             "accent": booking["accent"],
             "accent_2": booking["accent_2"],
+            "poster_url": booking["poster_url"],
+            "year": booking["year"],
             "hall_id": booking["hall_id"],
             "hall_name": booking["hall_name"],
             "hall_kind": booking["hall_kind"],
