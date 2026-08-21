@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Монітор залів — Кінемо</title>
+    <link rel="stylesheet" href="/css/app.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>&#127903;&#65039;</text></svg>">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar__inner">
+        <a class="brand" href="/">
+            <span class="brand__mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#0a1020" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="6" width="20" height="13" rx="2.5"/>
+                    <path d="M2 11h20M8 6v5M16 6v5"/>
+                </svg>
+            </span>
+            Кінемо
+        </a>
+        <div class="topbar__meta"><span class="pill pill--live"><span class="dot dot--pulse"></span>оновлення кожні 4 с</span><a class="pill" href="/">До афіші</a></div>
+    </div>
+</header>
+
+<main class="wrap">
+    <section class="hero">
+        <div>
+            <h1>Монітор залів</h1>
+            <p>Скільки місць продано, скільки саме зараз хтось тримає у себе в кошику,
+               і скільки людей дивиться на схему цього сеансу.</p>
+        </div>
+    </section>
+    <div class="monitor-grid" id="grid">
+        <p class="muted">Завантажую…</p>
+    </div>
+</main>
+<script type="module" src="/js/monitor.js"></script>
+</body>
+</html>

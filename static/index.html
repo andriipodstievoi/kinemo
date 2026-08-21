@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Кінемо — розклад і бронювання місць</title>
+    <meta name="description" content="Афіша кінотеатру з інтерактивною схемою залу: місця підсвічуються в реальному часі, вибране тримається 10 хвилин.">
+    <link rel="stylesheet" href="/css/app.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🎟️</text></svg>">
+</head>
+<body>
+<header class="topbar">
+    <div class="topbar__inner">
+        <a class="brand" href="/">
+            <span class="brand__mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="#0a1020" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="6" width="20" height="13" rx="2.5"/>
+                    <path d="M2 11h20M8 6v5M16 6v5"/>
+                </svg>
+            </span>
+            Кінемо
+        </a>
+        <div class="topbar__meta">
+            <span class="pill pill--live"><span class="dot dot--pulse"></span>Схема залу оновлюється наживо</span>
+            <a class="pill" href="/monitor">Монітор залів</a>
+        </div>
+    </div>
+</header>
+
+<main class="wrap">
+    <section class="hero">
+        <div>
+            <h1>Афіша</h1>
+            <p>Оберіть сеанс — далі відкриється схема залу. Місця, які хтось саме обирає,
+               підсвічуються оранжевим у вас на очах, а ваш вибір тримається 10 хвилин.</p>
+        </div>
+        <div class="pill pill--vip" id="hallsNote">3 зали · VIP Lounge з меню до крісла</div>
+    </section>
+
+    <nav class="daybar" id="days" aria-label="Дні"></nav>
+    <div class="movies" id="movies">
+        <p class="muted">Завантажую розклад…</p>
+    </div>
+</main>
+
+<script type="module" src="/js/index.js"></script>
+</body>
+</html>
