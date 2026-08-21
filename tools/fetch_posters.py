@@ -1,18 +1,27 @@
-"""Завантажує справжні постери фільмів із TMDB у static/posters/.
+"""Завантажує справжні постери фільмів у static/posters/.
 
 Постери — захищені зображення, тому вони не лежать у репозиторії: скрипт
-кладе їх локально, а `static/posters/` у .gitignore. Джерело — The Movie
-Database, офіційний канал для таких даних; ключ безкоштовний.
+кладе їх локально, а `static/posters/` у .gitignore.
 
-    setx TMDB_API_KEY "ваш-ключ"        # один раз, у новому терміналі
-    python -m tools.fetch_posters
+Два джерела:
+
+* **Вікіпедія** — працює без жодних ключів, тому це типове джерело:
+
+      python -m tools.fetch_posters
+
+* **TMDB** — точніше знаходить свіжі релізи, але потребує безкоштовного
+  ключа (https://www.themoviedb.org/settings/api):
+
+      setx TMDB_API_KEY "ваш-ключ"     # один раз, далі — новий термінал
+      python -m tools.fetch_posters --source tmdb
 
 Прапорці:
-    --clear   прибрати завантажені постери й повернути намальовані
-    --force   перезавантажити навіть ті, що вже є
+    --source auto|wikipedia|tmdb   звідки брати (auto: TMDB, якщо є ключ)
+    --clear                        прибрати завантажені й повернути намальовані
+    --force                        перезавантажити навіть наявні
 
-Якщо ключа немає або фільм не знайшовся — нічого страшного: сайт покаже
-намальований постер, і виглядатиме закінченим.
+Що не знайшлося — лишається з намальованим постером, і сайт від цього не
+ламається.
 """
 
 import argparse
@@ -20,6 +29,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -31,24 +41,80 @@ sys.path.insert(0, str(ROOT))
 from app import db, seed  # noqa: E402
 
 POSTER_DIR = ROOT / "static" / "posters"
-SEARCH_URL = "https://api.themoviedb.org/3/search/movie"
-IMAGE_BASE = "https://image.tmdb.org/t/p/w500"
-TIMEOUT = 20
+WIKI_API = "https://en.wikipedia.org/w/api.php"
+WIKI_SUMMARY = "https://en.wikipedia.org/api/rest_v1/page/summary/"
+TMDB_SEARCH = "https://api.themoviedb.org/3/search/movie"
+TMDB_IMAGE = "https://image.tmdb.org/t/p/w500"
+USER_AGENT = "Kinemo-Demo/1.0 (educational demo; contact: local)"
+TIMEOUT = 25
+PAUSE = 1.0        # пауза між фільмами, щоб не впертися в ліміт
 
 
-def _get(url: str, headers: dict | None = None) -> bytes:
-    request = urllib.request.Request(url, headers={
-        "User-Agent": "Kinemo-Demo/1.0 (+local)",
-        **(headers or {}),
+def _get(url: str, headers: dict | None = None, attempts: int = 4) -> bytes:
+    """Вікімедіа обмежує частоту запитів — на 429 чекаємо і пробуємо ще."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **(headers or {})})
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
+                return response.read()
+        except urllib.error.HTTPError as err:
+            if err.code not in (429, 503) or attempt == attempts - 1:
+                raise
+            wait = float(err.headers.get("Retry-After") or 0) or 2 ** (attempt + 1)
+            print(f"    (пауза {wait:.0f} с — сервер просить не поспішати)")
+            time.sleep(min(wait, 30))
+    raise RuntimeError("недосяжно")
+
+
+def _normalise(value: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "", (value or "").lower())
+
+
+# ------------------------------------------------------------------ Вікіпедія
+
+def _wiki_search(title: str, year: int) -> list[str]:
+    query = urllib.parse.urlencode({
+        "action": "query", "format": "json", "formatversion": "2",
+        "list": "search", "srsearch": f"{title} film {year}", "srlimit": "6",
     })
-    with urllib.request.urlopen(request, timeout=TIMEOUT) as response:
-        return response.read()
+    payload = json.loads(_get(f"{WIKI_API}?{query}"))
+    return [hit["title"] for hit in payload.get("query", {}).get("search", [])]
 
 
-def _auth():
-    """TMDB приймає або v3-ключ у query, або v4-токен у заголовку."""
-    key = os.environ.get("TMDB_API_KEY", "").strip()
+def _wiki_image(page: str) -> str | None:
+    """Головне зображення статті. Саме REST-ендпойнт: prop=pageimages для
+    невільних постерів віддає порожньо, а summary — ні."""
+    url = WIKI_SUMMARY + urllib.parse.quote(page.replace(" ", "_"), safe="")
+    try:
+        payload = json.loads(_get(url))
+    except urllib.error.HTTPError:
+        return None
+    image = (payload.get("originalimage") or payload.get("thumbnail") or {}).get("source")
+    return image.split("?")[0] if image else None   # мітку джерела відкидаємо
+
+
+def find_wikipedia(title: str, year: int) -> str | None:
+    """Шукає статтю про фільм і бере її головне зображення — це постер."""
+    wanted = _normalise(title)
+    candidates = _wiki_search(title, year)
+    ranked = sorted(candidates, key=lambda name: (
+        _normalise(name.split("(")[0]) != wanted,        # спершу точний збіг назви
+        "film" not in name.lower() and str(year) not in name,
+        candidates.index(name),
+    ))
+    for name in ranked[:3]:
+        image = _wiki_image(name)
+        if image and Path(urllib.parse.urlparse(image).path).suffix.lower() in (
+                ".jpg", ".jpeg", ".png", ".webp"):
+            return image
+    return None
+
+
+# ----------------------------------------------------------------------- TMDB
+
+def _tmdb_auth():
     token = os.environ.get("TMDB_TOKEN", "").strip()
+    key = os.environ.get("TMDB_API_KEY", "").strip()
     if token:
         return {}, {"Authorization": f"Bearer {token}"}
     if key:
@@ -56,43 +122,43 @@ def _auth():
     return None, None
 
 
-def _score(candidate: dict, title: str, year: int) -> tuple:
-    """Точний збіг назви важливіший за рік, рік важливіший за популярність."""
-    normalise = lambda value: re.sub(r"[^a-z0-9]+", "", (value or "").lower())
-    exact = normalise(candidate.get("original_title")) == normalise(title) \
-        or normalise(candidate.get("title")) == normalise(title)
-    released = (candidate.get("release_date") or "")[:4]
-    same_year = released == str(year)
-    return (exact, same_year, candidate.get("popularity") or 0)
-
-
-def find_poster(title: str, year: int, params: dict, headers: dict) -> str | None:
+def find_tmdb(title: str, year: int, params: dict, headers: dict) -> str | None:
     query = urllib.parse.urlencode({
         **params, "query": title, "include_adult": "false", "language": "en-US",
     })
     try:
-        payload = json.loads(_get(f"{SEARCH_URL}?{query}", headers))
+        payload = json.loads(_get(f"{TMDB_SEARCH}?{query}", headers))
     except urllib.error.HTTPError as err:
         raise SystemExit(f"TMDB відповів {err.code}: перевірте ключ у TMDB_API_KEY")
+
     results = [item for item in payload.get("results", []) if item.get("poster_path")]
     if not results:
         return None
-    best = max(results, key=lambda item: _score(item, title, year))
-    return best["poster_path"]
+    best = max(results, key=lambda item: (
+        _normalise(item.get("original_title")) == _normalise(title)
+        or _normalise(item.get("title")) == _normalise(title),
+        (item.get("release_date") or "")[:4] == str(year),
+        item.get("popularity") or 0,
+    ))
+    return TMDB_IMAGE + best["poster_path"]
 
+
+# ---------------------------------------------------------------------- робота
 
 def clear() -> int:
     removed = 0
-    for file in POSTER_DIR.glob("*.jpg"):
-        file.unlink()
-        removed += 1
+    for pattern in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
+        for file in POSTER_DIR.glob(pattern):
+            file.unlink()
+            removed += 1
     with db.write_tx() as conn:
         conn.execute("UPDATE movies SET poster_url = ''")
     return removed
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Постери фільмів із TMDB")
+    parser = argparse.ArgumentParser(description="Постери фільмів")
+    parser.add_argument("--source", choices=("auto", "wikipedia", "tmdb"), default="auto")
     parser.add_argument("--clear", action="store_true", help="прибрати завантажені постери")
     parser.add_argument("--force", action="store_true", help="перезавантажити наявні")
     args = parser.parse_args()
@@ -103,38 +169,66 @@ def main() -> int:
         print(f"Прибрано постерів: {clear()}. Сайт повернувся до намальованих.")
         return 0
 
-    params, headers = _auth()
-    if params is None:
-        print(__doc__)
-        print("Ключа немає — нічого не завантажую.")
+    params, headers = _tmdb_auth()
+    source = args.source
+    if source == "auto":
+        source = "tmdb" if params is not None else "wikipedia"
+    if source == "tmdb" and params is None:
+        print("Немає ні TMDB_API_KEY, ні TMDB_TOKEN. Спробуйте без --source.")
         return 1
+    print(f"Джерело: {'TMDB' if source == 'tmdb' else 'Вікіпедія'}\n")
 
     POSTER_DIR.mkdir(parents=True, exist_ok=True)
-    movies = db.query("SELECT id, title, original_title, year, poster_url FROM movies ORDER BY sort, id")
+    movies = db.query(
+        "SELECT id, title, original_title, year, poster_url FROM movies ORDER BY sort, id")
 
     found = skipped = missed = 0
     for movie in movies:
-        target = POSTER_DIR / f"{movie['id']}.jpg"
-        if movie["poster_url"] and target.exists() and not args.force:
+        # у poster_url є мітка версії — для перевірки наявності вона зайва
+        existing = POSTER_DIR / Path((movie["poster_url"] or "x").split("?")[0]).name
+        if movie["poster_url"] and existing.exists() and not args.force:
             skipped += 1
             continue
 
         title = movie["original_title"] or movie["title"]
-        path = find_poster(title, movie["year"], params, headers)
-        if not path:
+        time.sleep(PAUSE)   # ввічливо до чужого API
+        try:
+            url = (find_tmdb(title, movie["year"], params, headers) if source == "tmdb"
+                   else find_wikipedia(title, movie["year"]))
+        except urllib.error.URLError as err:
+            print(f"  ! мережа: {err.reason}")
+            return 1
+
+        if not url:
             print(f"  — не знайшов: {title} ({movie['year']})")
             missed += 1
             continue
 
-        target.write_bytes(_get(IMAGE_BASE + path))
+        suffix = Path(urllib.parse.urlparse(url).path).suffix.lower() or ".jpg"
+        if suffix not in (".jpg", ".jpeg", ".png", ".webp"):
+            suffix = ".jpg"
+        target = POSTER_DIR / f"{movie['id']}{suffix}"
+
+        try:
+            target.write_bytes(_get(url))
+        except urllib.error.HTTPError as err:
+            print(f"  — {title}: {err.code} на завантаженні")
+            missed += 1
+            continue
+
+        for stale in POSTER_DIR.glob(f"{movie['id']}.*"):   # прибираємо старий формат
+            if stale != target:
+                stale.unlink()
+        # Імена файлів сталі, тож без мітки версії браузер тиждень показував би
+        # старий постер після перезавантаження. Мітка — час зміни файлу.
+        version = int(target.stat().st_mtime)
         with db.write_tx() as conn:
             conn.execute("UPDATE movies SET poster_url = ? WHERE id = ?",
-                         (f"/posters/{movie['id']}.jpg", movie["id"]))
+                         (f"/posters/{target.name}?v={version}", movie["id"]))
         print(f"  + {title} ({movie['year']})")
         found += 1
 
     print(f"\nЗавантажено {found}, вже було {skipped}, не знайшлося {missed}.")
-    print("Постери надані The Movie Database (TMDB) — вкажіть це в інтерфейсі.")
     return 0
 
 

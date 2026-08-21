@@ -72,6 +72,27 @@ function movieCard(movie, shows) {
         }
     }
 
+    // Найближчий сеанс і кнопка купівлі — головний елемент картки на афіші
+    // мережевого кінотеатру: людина найчастіше йде «на найближчий».
+    const next = shows.slice().sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
+    const action = el('div', { class: 'movie__action' }, [
+        el('div', { class: 'tiny muted', text: 'Найближчий сеанс' }),
+        el('div', { class: 'movie__next mono', text: clock(parseLocal(next.starts_at)) }),
+        el('div', { class: 'tiny muted', text: `${next.hall_name}` }),
+        el('div', { class: 'tiny muted', style: 'margin-bottom:10px', text: next.cinema_name }),
+        el('a', {
+            class: 'btn btn--primary btn--wide',
+            href: `/hall?showtime=${next.id}`,
+            text: 'Купити квиток',
+        }),
+        el('a', {
+            class: 'btn btn--ghost btn--wide btn--sm',
+            style: 'margin-top:6px',
+            href: `/movie?id=${movie.id}`,
+            text: 'Детальніше',
+        }),
+    ]);
+
     return el('article', { class: 'movie' }, [
         el('a', { href: `/movie?id=${movie.id}`, 'aria-label': movie.title }, [poster(movie)]),
         el('div', { style: 'min-width:0' }, [
@@ -96,6 +117,7 @@ function movieCard(movie, shows) {
             el('p', { class: 'movie__synopsis', text: movie.synopsis }),
             el('div', {}, blocks),
         ]),
+        action,
     ]);
 }
 

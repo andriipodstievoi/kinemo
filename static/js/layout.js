@@ -101,11 +101,14 @@ export function poster(movie, extraClass = '') {
             class: 'poster__img',
             src: movie.poster_url,
             alt: `Постер фільму «${movie.title}»`,
-            loading: 'lazy',
             decoding: 'async',
         });
+        // Без loading="lazy" і без приховування до події load. Постерів на
+        // сторінці десяток, вони дрібні, а відкладене завантаження тут уміє
+        // не спрацювати зовсім — і картка лишається з намальованим постером,
+        // хоча справжній лежить поруч. Зображення просто малюється поверх
+        // намальованого в міру завантаження.
         image.addEventListener('error', () => image.remove());
-        image.addEventListener('load', () => image.classList.add('poster__img--on'));
         node.appendChild(image);
     }
 

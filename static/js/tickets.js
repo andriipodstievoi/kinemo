@@ -203,8 +203,15 @@ function ticketCard(ticket) {
     const node = el('article', { class: classes.join(' '), 'data-code': ticket.code }, [
         el('div', { class: 'ticket__top' }, [
             el('a', { href: `/movie?id=${show.movie_id}` }, [
+                // Постер малюється тим самим компонентом, що й на афіші, тож
+                // йому потрібні всі поля фільму — і поготів poster_url.
                 poster({
                     title: show.title,
+                    original_title: show.original_title,
+                    genre: show.genre,
+                    year: show.year,
+                    age_rating: show.age_rating,
+                    poster_url: show.poster_url,
                     accent: show.accent,
                     accent_2: show.accent_2,
                     badge: ticket.upcoming ? '' : 'минулий',
