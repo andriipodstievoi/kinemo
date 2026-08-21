@@ -6,6 +6,7 @@
 """
 
 import json
+import os
 import queue
 import re
 import secrets
@@ -16,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import booking, db, seed
+from . import booking, config, db, seed
 from .events import bus, showtime_topic
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -33,6 +34,8 @@ PAGES = {
     "/tickets": "tickets.html",
     "/ticket": "tickets.html",
     "/cinemas": "cinemas.html",
+    "/soon": "soon.html",
+    "/promos": "promos.html",
     "/monitor": "monitor.html",
 }
 
@@ -89,10 +92,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
         if getattr(self, "_new_cookie", False):
-            self.send_header(
-                "Set-Cookie",
-                f"{COOKIE_NAME}={self._token}; Max-Age={COOKIE_MAX_AGE}; Path=/;"
-                " HttpOnly; SameSite=Lax")
+            self.send_header("Set-Cookie", self._cookie())
+
+    def _cookie(self) -> str:
+        # За проксі хостингу зʼєднання до нас іде по HTTP, а до людини — по
+        # HTTPS. Прапорець Secure ставимо саме за заголовком проксі.
+        secure = " Secure;" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        return (f"{COOKIE_NAME}={self._token}; Max-Age={COOKIE_MAX_AGE}; Path=/;"
+                f"{secure} HttpOnly; SameSite=Lax")
 
     def send_json(self, payload, status: int = 200) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -172,6 +179,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"cinemas": booking.cinemas(),
                                    "halls": {c["id"]: booking.halls_of(c["id"])
                                              for c in booking.cinemas()}})
+        if path == "/api/health":
+            return self.send_json({"ok": True, "showtimes": len(booking.list_upcoming_ids())})
+        if path == "/api/soon":
+            return self.send_json({"movies": booking.soon()})
+        if path == "/api/promos":
+            return self.send_json({"promos": booking.promos()})
         if path == "/api/menu":
             return self.send_json({"menu": booking.menu_items()})
         if path == "/api/tickets":
@@ -241,10 +254,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Connection", "keep-alive")
         self.send_header("X-Accel-Buffering", "no")
         if getattr(self, "_new_cookie", False):
-            self.send_header(
-                "Set-Cookie",
-                f"{COOKIE_NAME}={self._token}; Max-Age={COOKIE_MAX_AGE}; Path=/;"
-                " HttpOnly; SameSite=Lax")
+            self.send_header("Set-Cookie", self._cookie())
         self.end_headers()
         self.close_connection = True  # після завершення потоку зʼєднання не переюзаємо
         try:
@@ -299,16 +309,32 @@ def _sweeper(stop: threading.Event) -> None:
             print(f"[sweeper] {type(err).__name__}: {err}")
 
 
+def _bootstrap() -> None:
+    """Доливає постери та прем'єри, якщо їх немає. Помилки не валять сервер."""
+    if os.environ.get("KINEMO_SYNC", "1") == "0":
+        return
+    try:
+        from tools import bootstrap
+        bootstrap.fill_missing()
+    except Exception:                             # мережа, ключі, будь-що
+        import traceback
+        print("[bootstrap] не вдалося долити контент:")
+        traceback.print_exc()
+
+
 def serve(host: str = "127.0.0.1", port: int = 8000) -> None:
+    config.load_env()
     seed.ensure_seeded()
     stop = threading.Event()
     threading.Thread(target=_sweeper, args=(stop,), daemon=True).start()
+    threading.Thread(target=_bootstrap, daemon=True).start()
 
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
-    print(f"Схема залу: http://{host}:{port}/")
-    print(f"Монітор:    http://{host}:{port}/monitor")
-    print(f"База:       {db.DB_PATH}")
+    shown = "localhost" if host in ("0.0.0.0", "") else host
+    print(f"Кінемо:  http://{shown}:{port}/")
+    print(f"Монітор: http://{shown}:{port}/monitor")
+    print(f"База:    {db.DB_PATH}")
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

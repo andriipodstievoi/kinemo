@@ -128,6 +128,53 @@ MOVIES = [
          language="ENG · субтитри LV, RU"),
 ]
 
+
+# Акції — вигадані, як і решта комерційних умов демо.
+PROMOS = [
+    dict(slug="monday", title="Понеділок — день кіно",
+         subtitle="Усі квитки в класичних залах — 5,00 €",
+         body="Найтихіший день тижня ми зробили найдешевшим. Ціна діє на всі "
+              "сеанси в класичних залах обох кінотеатрів, без обмежень за фільмом.",
+         terms="Не діє на IMAX, LUX і VIP Lounge. Місця Love — за звичайною ціною.",
+         badge="Щопонеділка", accent="#e0142c", accent_2="#1a0b13", featured=1),
+    dict(slug="student", title="Студентський квиток",
+         subtitle="−30% зі студентським у будні до 17:00",
+         body="Покажіть студентський або ISIC на касі чи контролю — і знижка ваша. "
+              "Купувати можна й онлайн: знижку застосують на вході.",
+         terms="Понеділок — пʼятниця, сеанси до 17:00. Один квиток на документ.",
+         badge="−30%", accent="#3f8f7a", accent_2="#0b1714", featured=0),
+    dict(slug="baby", title="Кіно з малюком",
+         subtitle="Ранкові сеанси для батьків із немовлятами",
+         body="Приглушене світло, тихіший звук і місце для візка просто в залі. "
+              "Ніхто не дивиться скоса, якщо дитина плаче.",
+         terms="Щосереди об 11:00 у Кінемо Alfa. Дітям до 3 років — безкоштовно.",
+         badge="Щосереди", accent="#4aa3c9", accent_2="#0a151c", featured=0),
+    dict(slug="birthday", title="День народження в кіно",
+         subtitle="VIP-крісло імениннику — у подарунок",
+         body="У день народження і три дні до та після ви дивитеся кіно з VIP-крісла "
+              "безкоштовно, якщо купуєте ще хоча б один квиток на цей сеанс.",
+         terms="З документом, що підтверджує дату. Один подарунок на рік.",
+         badge="Подарунок", accent="#d8a13a", accent_2="#1b1408", featured=0),
+    dict(slug="family", title="Родинний пакет",
+         subtitle="Чотири квитки та великий попкорн — 32,00 €",
+         body="Два дорослих і двоє дітей на будь-який сеанс у класичному залі, "
+              "плюс великий солоний попкорн і чотири напої.",
+         terms="Вихідні та свята, сеанси до 18:00. Оформлюється на касі.",
+         badge="Для сімʼї", accent="#c9558b", accent_2="#1c0d16", featured=0),
+    dict(slug="retro", title="Retro Tuesday",
+         subtitle="Класика на великому екрані — 6,00 €",
+         body="Щовівторка показуємо відреставровані копії: від «Того, що біжить по лезу» "
+              "до «Практичної магії». Той самий екран, на якому вони колись і йшли.",
+         terms="Тільки на сеанси з позначкою «Ретро».",
+         badge="Щовівторка", accent="#4f7fd8", accent_2="#0a1020", featured=0),
+    dict(slug="morning", title="Ранкова кава",
+         subtitle="Лате в подарунок до сеансів до 12:00",
+         body="Купуєте квиток на ранковий сеанс — забираєте каву на барі за кодом "
+              "із квитка. Без додаткових умов.",
+         terms="Один напій на квиток, у день сеансу.",
+         badge="До 12:00", accent="#d98d3c", accent_2="#1a1108", featured=0),
+]
+
 CINEMAS = [
     dict(name="Кінемо Origo", city="Рига", address="Satekles iela 2b, Rīga, LV-1050",
          transit="Центральний вокзал — 2 хвилини пішки",
@@ -295,9 +342,24 @@ def _showtimes(conn, movie_ids, halls):
 
 # --------------------------------------------------------------------- сівба
 
+def ensure_promos() -> None:
+    """Акції можуть додатися до вже засіяної бази — доливаємо, чого бракує."""
+    known = {row["slug"] for row in db.query("SELECT slug FROM promos")}
+    missing = [(index, p) for index, p in enumerate(PROMOS) if p["slug"] not in known]
+    if not missing:
+        return
+    with db.write_tx() as conn:
+        conn.executemany(
+            "INSERT INTO promos (slug, title, subtitle, body, terms, badge, accent,"
+            " accent_2, featured, sort) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [(p["slug"], p["title"], p["subtitle"], p["body"], p["terms"], p["badge"],
+              p["accent"], p["accent_2"], p["featured"], index) for index, p in missing])
+
+
 def ensure_seeded() -> None:
     db.init_db()
     if db.query_one("SELECT 1 FROM halls LIMIT 1"):
+        ensure_promos()
         refresh_schedule()
         return
 
@@ -309,6 +371,12 @@ def ensure_seeded() -> None:
             "INSERT INTO menu_items (name, section, price, vip_only, note, sort)"
             " VALUES (?,?,?,?,?,?)",
             [(*item, index) for index, item in enumerate(MENU)])
+        conn.executemany(
+            "INSERT INTO promos (slug, title, subtitle, body, terms, badge, accent,"
+            " accent_2, featured, sort) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [(p["slug"], p["title"], p["subtitle"], p["body"], p["terms"], p["badge"],
+              p["accent"], p["accent_2"], p["featured"], index)
+             for index, p in enumerate(PROMOS)])
 
         movie_ids = [
             conn.execute(
@@ -349,7 +417,8 @@ def ensure_seeded() -> None:
 
 def refresh_schedule() -> None:
     """Демо має лишатися живим і завтра: доганяємо афішу, чистимо минуле."""
-    movie_ids = [row["id"] for row in db.query("SELECT id FROM movies ORDER BY sort, id")]
+    movie_ids = [row["id"] for row in db.query(
+        "SELECT id FROM movies WHERE status = 'now' ORDER BY sort, id")]
     hall_rows = db.query("SELECT id, kind FROM halls ORDER BY id")
     if len(movie_ids) < len(MOVIES) or len(hall_rows) < len(HALLS):
         return

@@ -7,7 +7,14 @@ const daysHost = qs('#days');
 const moviesHost = qs('#movies');
 const heroNote = qs('#heroNote');
 
-const state = { movies: [], showtimes: [], cinemas: [], day: null, cinema: 0 };
+const state = { movies: [], showtimes: [], cinemas: [], soon: [], promos: [], day: null, cinema: 0 };
+
+const strip = qs('#promoStrip');
+const soonSection = qs('#soonStrip');
+const soonRow = qs('#soonRow');
+
+const PREMIERE_MONTHS = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
+    'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
 
 const dayKey = (show) => show.starts_at.slice(0, 10);
 
@@ -154,6 +161,40 @@ function renderMovies() {
     moviesHost.replaceChildren(...cards);
 }
 
+/** Смуга з головною акцією вгорі — як банер на головній мережевого кінотеатру. */
+function renderPromoStrip() {
+    const featured = state.promos.find((p) => p.featured) || state.promos[0];
+    if (!featured) {
+        strip.hidden = true;
+        return;
+    }
+    strip.hidden = false;
+    strip.style.setProperty('--p1', featured.accent);
+    strip.style.setProperty('--p2', featured.accent_2);
+    strip.replaceChildren(
+        featured.badge ? el('span', { class: 'promo-strip__badge', text: featured.badge }) : null,
+        el('strong', { text: featured.title }),
+        el('span', { class: 'promo-strip__sub', text: featured.subtitle }),
+        el('span', { class: 'promo-strip__more', text: 'Усі акції →' }),
+    );
+}
+
+function renderSoon() {
+    if (!state.soon.length) {
+        soonSection.hidden = true;
+        return;
+    }
+    soonSection.hidden = false;
+    soonRow.replaceChildren(...state.soon.map((movie) => {
+        const date = parseLocal(`${movie.release_date} 00:00`);
+        return el('a', { class: 'soon-tile', href: '/soon' }, [
+            poster(movie),
+            el('div', { class: 'soon-tile__name', text: movie.title }),
+            el('div', { class: 'tiny muted', text: `з ${date.getDate()} ${PREMIERE_MONTHS[date.getMonth()]}` }),
+        ]);
+    }));
+}
+
 async function load() {
     const cinema = state.cinema;
     const suffix = cinema ? `?cinema=${cinema}` : '';
@@ -162,6 +203,8 @@ async function load() {
         state.movies = data.movies;
         state.showtimes = data.showtimes;
         state.cinemas = data.cinemas;
+        state.soon = data.soon || [];
+        state.promos = data.promos || [];
 
         const keys = [...new Set(state.showtimes.map(dayKey))].sort();
         if (!state.day || !keys.includes(state.day)) state.day = keys[0] || null;
@@ -173,8 +216,10 @@ async function load() {
             : 'Оберіть сеанс — далі відкриється схема залу. Місця, які хтось саме зараз '
               + 'обирає, підсвічуються оранжевим у вас на очах, а ваш вибір тримається 10 хвилин.';
 
+        renderPromoStrip();
         renderDays();
         renderMovies();
+        renderSoon();
     } catch (error) {
         moviesHost.replaceChildren(el('p', { class: 'muted', text: 'Не вдалося завантажити розклад.' }));
         toast(error.message, 'error');

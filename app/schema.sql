@@ -64,6 +64,8 @@ CREATE TABLE IF NOT EXISTS movies (
     year           INTEGER NOT NULL DEFAULT 2026,
     synopsis       TEXT    NOT NULL DEFAULT '',
     poster_url     TEXT    NOT NULL DEFAULT '',   -- локальний файл, якщо постер завантажено
+    release_date   TEXT    NOT NULL DEFAULT '',   -- для 'скоро у прокаті'
+    tmdb_id        INTEGER,
     accent         TEXT    NOT NULL DEFAULT '#e11d34',
     accent_2       TEXT    NOT NULL DEFAULT '#2a1620',
     status         TEXT    NOT NULL DEFAULT 'now',  -- now | soon
@@ -145,3 +147,18 @@ CREATE TABLE IF NOT EXISTS booking_items (
     UNIQUE (booking_id, item_id, seat_id)
 );
 CREATE INDEX IF NOT EXISTS idx_booking_items_booking ON booking_items(booking_id);
+
+-- Акції та знижки. Вигадані, як і решта комерційних умов у демо.
+CREATE TABLE IF NOT EXISTS promos (
+    id        INTEGER PRIMARY KEY,
+    slug      TEXT    NOT NULL UNIQUE,
+    title     TEXT    NOT NULL,
+    subtitle  TEXT    NOT NULL DEFAULT '',
+    body      TEXT    NOT NULL DEFAULT '',
+    terms     TEXT    NOT NULL DEFAULT '',
+    badge     TEXT    NOT NULL DEFAULT '',
+    accent    TEXT    NOT NULL DEFAULT '#e0142c',
+    accent_2  TEXT    NOT NULL DEFAULT '#1a0b13',
+    featured  INTEGER NOT NULL DEFAULT 0,   -- показувати смугою вгорі головної
+    sort      INTEGER NOT NULL DEFAULT 0
+);

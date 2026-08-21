@@ -7,6 +7,8 @@ const STORAGE_KEY = 'kinemo.cinema';
 
 const NAV = [
     { key: 'afisha', href: '/', label: 'Зараз у кіно' },
+    { key: 'soon', href: '/soon', label: 'Скоро у прокаті' },
+    { key: 'promos', href: '/promos', label: 'Акції та знижки' },
     { key: 'cinemas', href: '/cinemas', label: 'Кінотеатри' },
     { key: 'tickets', href: '/tickets', label: 'Мої квитки' },
     { key: 'monitor', href: '/monitor', label: 'Монітор залів' },
@@ -123,6 +125,8 @@ function footer() {
             el('div', {}, [
                 el('h4', { text: 'Кінемо' }),
                 el('div', {}, [el('a', { href: '/', text: 'Зараз у кіно' })]),
+                el('div', {}, [el('a', { href: '/soon', text: 'Скоро у прокаті' })]),
+                el('div', {}, [el('a', { href: '/promos', text: 'Акції та знижки' })]),
                 el('div', {}, [el('a', { href: '/cinemas', text: 'Кінотеатри' })]),
                 el('div', {}, [el('a', { href: '/tickets', text: 'Мої квитки' })]),
             ]),

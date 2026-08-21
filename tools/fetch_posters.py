@@ -38,7 +38,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from app import db, seed  # noqa: E402
+from app import config, db, seed  # noqa: E402
+
+config.load_env()
 
 POSTER_DIR = ROOT / "static" / "posters"
 WIKI_API = "https://en.wikipedia.org/w/api.php"
@@ -149,44 +151,40 @@ def clear() -> int:
     removed = 0
     for pattern in ("*.jpg", "*.jpeg", "*.png", "*.webp"):
         for file in POSTER_DIR.glob(pattern):
+            if file.name.startswith("soon-"):
+                continue          # прем'єри чистить свій скрипт
             file.unlink()
             removed += 1
     with db.write_tx() as conn:
-        conn.execute("UPDATE movies SET poster_url = ''")
+        conn.execute("UPDATE movies SET poster_url = '' WHERE status = 'now'")
     return removed
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Постери фільмів")
-    parser.add_argument("--source", choices=("auto", "wikipedia", "tmdb"), default="auto")
-    parser.add_argument("--clear", action="store_true", help="прибрати завантажені постери")
-    parser.add_argument("--force", action="store_true", help="перезавантажити наявні")
-    args = parser.parse_args()
+def sync(source: str = "auto", force: bool = False, quiet: bool = False) -> tuple[int, int, int]:
+    """Довантажує постери. Повертає (завантажено, пропущено, не знайдено).
 
-    seed.ensure_seeded()
-
-    if args.clear:
-        print(f"Прибрано постерів: {clear()}. Сайт повернувся до намальованих.")
-        return 0
-
+    Виділено з main(), бо тим самим користується запуск на хостингу: у
+    репозиторії постерів немає, тож перший старт має їх долити сам.
+    """
     params, headers = _tmdb_auth()
-    source = args.source
     if source == "auto":
         source = "tmdb" if params is not None else "wikipedia"
     if source == "tmdb" and params is None:
-        print("Немає ні TMDB_API_KEY, ні TMDB_TOKEN. Спробуйте без --source.")
-        return 1
-    print(f"Джерело: {'TMDB' if source == 'tmdb' else 'Вікіпедія'}\n")
+        raise SystemExit("Немає ні TMDB_API_KEY, ні TMDB_TOKEN.")
+    if not quiet:
+        print(f"Джерело: {'TMDB' if source == 'tmdb' else 'Вікіпедія'}\n")
 
     POSTER_DIR.mkdir(parents=True, exist_ok=True)
+    # «Скоро у прокаті» має власний завантажувач — тут лише поточний прокат.
     movies = db.query(
-        "SELECT id, title, original_title, year, poster_url FROM movies ORDER BY sort, id")
+        "SELECT id, title, original_title, year, poster_url FROM movies"
+        " WHERE status = 'now' ORDER BY sort, id")
 
     found = skipped = missed = 0
     for movie in movies:
         # у poster_url є мітка версії — для перевірки наявності вона зайва
         existing = POSTER_DIR / Path((movie["poster_url"] or "x").split("?")[0]).name
-        if movie["poster_url"] and existing.exists() and not args.force:
+        if movie["poster_url"] and existing.exists() and not force:
             skipped += 1
             continue
 
@@ -197,10 +195,11 @@ def main() -> int:
                    else find_wikipedia(title, movie["year"]))
         except urllib.error.URLError as err:
             print(f"  ! мережа: {err.reason}")
-            return 1
+            return found, skipped, missed
 
         if not url:
-            print(f"  — не знайшов: {title} ({movie['year']})")
+            if not quiet:
+                print(f"  — не знайшов: {title} ({movie['year']})")
             missed += 1
             continue
 
@@ -225,9 +224,26 @@ def main() -> int:
         with db.write_tx() as conn:
             conn.execute("UPDATE movies SET poster_url = ? WHERE id = ?",
                          (f"/posters/{target.name}?v={version}", movie["id"]))
-        print(f"  + {title} ({movie['year']})")
+        if not quiet:
+            print(f"  + {title} ({movie['year']})")
         found += 1
 
+    return found, skipped, missed
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Постери фільмів")
+    parser.add_argument("--source", choices=("auto", "wikipedia", "tmdb"), default="auto")
+    parser.add_argument("--clear", action="store_true", help="прибрати завантажені постери")
+    parser.add_argument("--force", action="store_true", help="перезавантажити наявні")
+    args = parser.parse_args()
+
+    seed.ensure_seeded()
+    if args.clear:
+        print(f"Прибрано постерів: {clear()}. Сайт повернувся до намальованих.")
+        return 0
+
+    found, skipped, missed = sync(args.source, args.force)
     print(f"\nЗавантажено {found}, вже було {skipped}, не знайшлося {missed}.")
     return 0
 

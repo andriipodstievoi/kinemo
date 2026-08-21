@@ -1,0 +1,10 @@
+{
+  "name": "Кінемо",
+  "description": "Бронювання місць за інтерактивною схемою залу кінотеатру",
+  "env": {
+    "TMDB_API_KEY": {
+      "description": "Ключ The Movie Database для постерів і прем'єр. Необовʼязковий.",
+      "required": false
+    }
+  }
+}

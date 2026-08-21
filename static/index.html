@@ -10,6 +10,8 @@
 </head>
 <body>
 <main class="wrap">
+    <a class="promo-strip" id="promoStrip" href="/promos" hidden></a>
+
     <section class="hero">
         <div>
             <h1>Зараз у кіно</h1>
@@ -26,6 +28,14 @@
     <div class="movies" id="movies">
         <p class="muted">Завантажую розклад…</p>
     </div>
+
+    <section id="soonStrip" hidden>
+        <div class="section-head">
+            <h2>Скоро у прокаті</h2>
+            <a class="btn btn--ghost btn--sm" href="/soon">Усі прем'єри →</a>
+        </div>
+        <div class="soon-row" id="soonRow"></div>
+    </section>
 </main>
 <script type="module" src="/js/index.js"></script>
 </body>

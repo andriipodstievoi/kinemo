@@ -15,7 +15,7 @@
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from . import db, events
 
@@ -118,6 +118,30 @@ def movies() -> list[dict]:
         "SELECT * FROM movies WHERE status = 'now' ORDER BY sort, id")]
 
 
+def soon() -> list[dict]:
+    """Прем'єри, яких ще немає в розкладі."""
+    return [dict(row) for row in db.query(
+        "SELECT * FROM movies WHERE status = 'soon' AND release_date >= ?"
+        " ORDER BY release_date, sort", (date.today().isoformat(),))]
+
+
+def list_upcoming_ids() -> list[int]:
+    """Скільки сеансів попереду — найдешевша перевірка, що база жива."""
+    return [row["id"] for row in db.query(
+        "SELECT id FROM showtimes WHERE starts_at >= ?", (_local_now(),))]
+
+
+def promos() -> list[dict]:
+    return [dict(row) for row in db.query("SELECT * FROM promos ORDER BY sort, id")]
+
+
+def promo(slug: str) -> dict:
+    row = db.query_one("SELECT * FROM promos WHERE slug = ?", (slug,))
+    if row is None:
+        raise BookingError("not_found", "Такої акції немає")
+    return dict(row)
+
+
 def afisha(cinema_id: int | None = None) -> dict:
     params: list = [db.now_ts(), _local_now()]
     sql = SHOWTIME_COLUMNS + " WHERE st.starts_at >= ?"
@@ -133,6 +157,8 @@ def afisha(cinema_id: int | None = None) -> dict:
         "movies": [movie for movie in movies() if movie["id"] in shown],
         "showtimes": shows,
         "categories": categories(),
+        "soon": soon()[:6],
+        "promos": promos(),
     }
 
 
