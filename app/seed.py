@@ -202,7 +202,7 @@ HALLS = [
          rows=_rows_classic, view_w=1080.0, top=190.0, curve=46.0, row_gap=44.0,
          aisles=(4, 12), vip_only=0, food=0, fmt="2D", price=760),
     dict(cinema=1, name="Зал 2 · LUX", kind="lux",
-         tagline="57 місць: комфорт, реклайнери й дивани, меню до крісла в усьому залі",
+         tagline="49 місць: комфорт, реклайнери й дивани, меню до крісла в усьому залі",
          rows=_rows_lux, view_w=940.0, top=200.0, curve=34.0, row_gap=58.0,
          aisles=(), vip_only=0, food=1, fmt="LUX", price=1420),
 ]

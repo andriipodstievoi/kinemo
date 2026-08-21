@@ -4,6 +4,7 @@ import {
     api, post, el, svgEl, qs, toast, money, minutes, clock, fullDate,
     parseLocal, parseUtc, countdown, serverClock,
 } from './common.js';
+import { mountChrome } from './layout.js';
 
 const showtimeId = Number(new URLSearchParams(location.search).get('showtime'));
 const srvClock = serverClock();
@@ -13,8 +14,6 @@ const app = {
     seats: new Map(),          // id -> { data, node }
     session: '',
     selection: { seats: [], expires_at: null, total: 0 },
-    cart: new Map(),           // item_id -> qty
-    deliverSeat: null,
     pending: new Set(),
     stream: null,
     everConnected: false,
@@ -24,7 +23,9 @@ const app = {
 const dom = {
     svg: qs('#seatmap'),
     legend: qs('#legend'),
+    title: qs('#movieTitle'),
     head: qs('#showHead'),
+    back: qs('#backLink'),
     hallName: qs('#hallName'),
     hallStats: qs('#hallStats'),
     live: qs('#liveState'),
@@ -33,12 +34,6 @@ const dom = {
     totals: qs('#totals'),
     pickCount: qs('#pickCount'),
     payBtn: qs('#payBtn'),
-    menuCard: qs('#menuCard'),
-    menuList: qs('#menuList'),
-    menuNote: qs('#menuNote'),
-    menuBadge: qs('#menuBadge'),
-    deliverTo: qs('#deliverTo'),
-    deliverSeat: qs('#deliverSeat'),
     rivalBtn: qs('#rivalBtn'),
     checkout: qs('#checkout'),
     checkoutForm: qs('#checkoutForm'),
@@ -78,20 +73,19 @@ function drawScreen(hall, bounds) {
     const defs = svgEl('defs');
     defs.innerHTML = `
         <linearGradient id="screenGrad" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stop-color="#2b3550"/>
-            <stop offset="50%" stop-color="#9fbcff"/>
-            <stop offset="100%" stop-color="#2b3550"/>
+            <stop offset="0%" stop-color="#2a2a34"/>
+            <stop offset="50%" stop-color="#dcdce6"/>
+            <stop offset="100%" stop-color="#2a2a34"/>
         </linearGradient>
         <radialGradient id="glowGrad" cx="50%" cy="0%" r="80%">
-            <stop offset="0%" stop-color="#7aa2ff" stop-opacity=".55"/>
-            <stop offset="100%" stop-color="#7aa2ff" stop-opacity="0"/>
+            <stop offset="0%" stop-color="#e8e8f2" stop-opacity=".34"/>
+            <stop offset="100%" stop-color="#e8e8f2" stop-opacity="0"/>
         </radialGradient>`;
 
     return [
         defs,
         svgEl('ellipse', {
-            class: 'screen-glow', cx: centre, cy: baseY + 30,
-            rx: span * 0.5, ry: 64, fill: 'url(#glowGrad)',
+            cx: centre, cy: baseY + 30, rx: span * 0.5, ry: 64, fill: 'url(#glowGrad)',
         }),
         svgEl('path', {
             class: 'screen-arc',
@@ -104,7 +98,8 @@ function drawScreen(hall, bounds) {
 
 function seatTitle(seat, categories) {
     const category = categories.find((c) => c.code === seat.category);
-    const parts = [`Ряд ${seat.row_label}, місце ${seat.seat_no}`, category ? category.title : seat.category, money(seat.price)];
+    const parts = [`Ряд ${seat.row_label}, місце ${seat.seat_no}`,
+        category ? category.title : seat.category, money(seat.price)];
     if (seat.capacity > 1) parts.push(`на ${seat.capacity}`);
     if (seat.food) parts.push('меню до крісла');
     return parts.join(' · ');
@@ -128,7 +123,7 @@ function drawSeat(seat, categories) {
         }),
         svgEl('rect', {
             class: 'seat__cushion', x: seat.x + 3, y: seat.y + seat.h * 0.66,
-            width: seat.w - 6, height: seat.h * 0.26, rx: 3, fill: 'rgba(0,0,0,.38)',
+            width: seat.w - 6, height: seat.h * 0.26, rx: 3, fill: 'rgba(0,0,0,.4)',
         }),
     );
     if (seat.w >= 30) {
@@ -144,7 +139,8 @@ function drawSeat(seat, categories) {
 function drawRowLabels(seats) {
     const rows = new Map();
     for (const seat of seats) {
-        const row = rows.get(seat.row) || { label: seat.row_label, min: Infinity, max: -Infinity, y: 0 };
+        const row = rows.get(seat.row)
+            || { label: seat.row_label, min: Infinity, max: -Infinity, y: 0 };
         row.min = Math.min(row.min, seat.x);
         row.max = Math.max(row.max, seat.x + seat.w);
         row.y = Math.max(row.y, seat.y + seat.h / 2);
@@ -191,9 +187,9 @@ function drawLegend() {
     const present = new Set(app.map.seats.map((s) => s.category));
     const chips = app.map.categories
         .filter((c) => present.has(c.code))
-        .map((c) => el('span', {}, [
+        .map((c) => el('span', { title: c.note }, [
             el('i', { style: `background:${CATEGORY_COLORS[c.code] || 'var(--seat-standard)'}` }),
-            `${c.title} · ${money(Math.round(app.map.showtime.base_price * c.multiplier / 5) * 5)}`,
+            `${c.title} · ${money(Math.round(app.map.showtime.base_price * c.multiplier / 50) * 50)}`,
         ]));
     dom.legend.replaceChildren(
         ...chips,
@@ -207,8 +203,7 @@ function drawLegend() {
 
 function setSeatState(seatId, nextState) {
     const entry = app.seats.get(seatId);
-    if (!entry) return;
-    if (entry.data.state === nextState) return;
+    if (!entry || entry.data.state === nextState) return;
     entry.node.classList.remove(`seat--${entry.data.state}`);
     entry.data.state = nextState;
     entry.node.classList.add(`seat--${nextState}`);
@@ -236,7 +231,8 @@ function refreshStats() {
 let timerHandle = null;
 
 function renderTimer() {
-    const deadline = app.selection.expires_at ? parseUtc(app.selection.expires_at).getTime() : null;
+    const deadline = app.selection.expires_at
+        ? parseUtc(app.selection.expires_at).getTime() : null;
     if (!deadline || !app.selection.seats.length) {
         dom.timerSlot.replaceChildren();
         return;
@@ -245,12 +241,12 @@ function renderTimer() {
     const ratio = Math.max(0, Math.min(1, left / (app.holdTtl * 1000)));
     const warn = left <= 120000;
 
-    const value = el('div', { class: 'timer__value mono', text: countdown(left) });
-    const fill = el('i', { class: 'timer__fill', style: `width:${ratio * 100}%` });
-    const box = el('div', { class: `timer ${warn ? 'timer--warn' : ''}` }, [
+    dom.timerSlot.replaceChildren(el('div', { class: `timer ${warn ? 'timer--warn' : ''}` }, [
         el('div', { style: 'flex:1' }, [
-            value,
-            el('div', { class: 'timer__bar' }, [fill]),
+            el('div', { class: 'timer__value mono', text: countdown(left) }),
+            el('div', { class: 'timer__bar' }, [
+                el('i', { class: 'timer__fill', style: `width:${ratio * 100}%` }),
+            ]),
             el('div', {
                 class: 'timer__label',
                 text: warn ? 'Час майже вийшов — місця повернуться в зал'
@@ -258,11 +254,9 @@ function renderTimer() {
             }),
         ]),
         warn ? el('button', {
-            class: 'btn btn--sm', type: 'button', text: '+10 хв',
-            onclick: extendHold,
+            class: 'btn btn--sm', type: 'button', text: '+10 хв', onclick: extendHold,
         }) : null,
-    ]);
-    dom.timerSlot.replaceChildren(box);
+    ]));
 }
 
 function startTimer() {
@@ -282,8 +276,7 @@ function startTimer() {
 
 async function extendHold() {
     try {
-        const selection = await post(`/api/showtimes/${showtimeId}/extend`);
-        applySelection(selection);
+        applySelection(await post(`/api/showtimes/${showtimeId}/extend`));
         toast('Утримання продовжено ще на 10 хвилин', 'ok');
     } catch (error) {
         toast(error.message, 'error');
@@ -291,25 +284,15 @@ async function extendHold() {
     }
 }
 
-// -------------------------------------------------------------- вибір і меню
+// -------------------------------------------------------------------- вибір
 
-function foodEligibleSeats() {
-    return app.selection.seats.filter((seat) => seat.food || app.map.hall.food_service);
-}
+// Кліки летять паралельно, і відповіді можуть вернутися не в тому порядку,
+// в якому пішли. Кожен запит отримує номер; старіша відповідь не має права
+// затерти свіжішу картину вибору.
+let selectionTicket = 0;
+let appliedTicket = 0;
 
-function hasVipSeat() {
-    return app.map.hall.vip_only
-        || app.selection.seats.some((seat) => seat.category === 'vip' || seat.category === 'love');
-}
-
-function cartTotal() {
-    let total = 0;
-    for (const [itemId, qty] of app.cart) {
-        const item = app.map.menu.find((m) => m.id === itemId);
-        if (item) total += item.price * qty;
-    }
-    return total;
-}
+const nextTicket = () => (selectionTicket += 1);
 
 function renderChosen() {
     dom.pickCount.textContent = app.selection.seats.length;
@@ -338,126 +321,24 @@ function renderChosen() {
 }
 
 function renderTotals() {
-    const food = cartTotal();
-    const rows = [
+    dom.totals.replaceChildren(
         el('div', { class: 'totals__row' }, [
             el('span', { text: `Місця (${app.selection.seats.length})` }),
             el('span', { class: 'mono', text: money(app.selection.total) }),
         ]),
-    ];
-    if (food) {
-        rows.push(el('div', { class: 'totals__row' }, [
-            el('span', { text: 'Меню до крісла' }),
-            el('span', { class: 'mono', text: money(food) }),
-        ]));
-    }
-    rows.push(el('div', { class: 'totals__row totals__row--grand' }, [
-        el('span', { text: 'До сплати' }),
-        el('span', { class: 'mono', text: money(app.selection.total + food) }),
-    ]));
-    dom.totals.replaceChildren(...rows);
+        el('div', { class: 'totals__row totals__row--grand' }, [
+            el('span', { text: 'До сплати' }),
+            el('span', { class: 'mono', text: money(app.selection.total) }),
+        ]),
+    );
     dom.payBtn.disabled = !app.selection.seats.length;
 }
-
-const SECTIONS = {
-    snacks: 'Снеки',
-    drinks: 'Напої',
-    hot: 'Гаряча кухня',
-    bar: 'Бар',
-};
-
-function renderMenu() {
-    const eligible = foodEligibleSeats();
-    const hallServes = app.map.hall.food_service;
-    if (!hallServes && !eligible.length) {
-        dom.menuCard.hidden = true;
-        return;
-    }
-    dom.menuCard.hidden = false;
-    dom.menuBadge.textContent = hallServes ? 'весь зал' : 'для вибраних місць';
-    dom.menuNote.textContent = hallServes
-        ? `${app.map.hall.name}: офіціант приносить замовлення просто до крісла під час сеансу.`
-        : `Обслуговування до крісла працює для категорій Комфорт, Love і VIP. Ваші місця з меню: ${eligible.map((s) => s.label).join(', ') || '—'}.`;
-
-    if (eligible.length > 1) {
-        dom.deliverTo.hidden = false;
-        dom.deliverSeat.replaceChildren(...eligible.map((seat) =>
-            el('option', { value: seat.id, text: `${seat.label} · ${seat.category}` })));
-        if (!eligible.some((seat) => seat.id === app.deliverSeat)) app.deliverSeat = eligible[0].id;
-        dom.deliverSeat.value = String(app.deliverSeat);
-    } else {
-        dom.deliverTo.hidden = true;
-        app.deliverSeat = eligible.length ? eligible[0].id : null;
-    }
-
-    const vipOk = hasVipSeat();
-    const sections = new Map();
-    for (const item of app.map.menu) {
-        if (!sections.has(item.section)) sections.set(item.section, []);
-        sections.get(item.section).push(item);
-    }
-
-    const blocks = [];
-    for (const [section, items] of sections) {
-        blocks.push(el('div', { class: 'menu-section' }, [
-            el('h4', { text: SECTIONS[section] || section }),
-            ...items.map((item) => {
-                const allowed = eligible.length > 0 && (!item.vip_only || vipOk);
-                const qty = app.cart.get(item.id) || 0;
-                if (!allowed && qty) app.cart.delete(item.id);
-                return el('div', { class: `menu-item ${allowed ? '' : 'menu-item--off'}` }, [
-                    el('div', { class: 'menu-item__body' }, [
-                        el('div', { class: 'menu-item__name' }, [
-                            item.name,
-                            item.vip_only ? el('span', {
-                                class: 'pill pill--vip', text: 'VIP', style: 'margin-left:6px',
-                            }) : null,
-                        ]),
-                        item.note ? el('div', { class: 'menu-item__note', text: item.note }) : null,
-                    ]),
-                    el('span', { class: 'menu-item__price mono', text: money(item.price) }),
-                    el('div', { class: 'stepper' }, [
-                        el('button', {
-                            type: 'button', text: '−', disabled: !allowed || !qty,
-                            'aria-label': `Прибрати ${item.name}`,
-                            onclick: () => changeQty(item.id, -1),
-                        }),
-                        el('span', { class: 'mono', text: String(app.cart.get(item.id) || 0) }),
-                        el('button', {
-                            type: 'button', text: '+', disabled: !allowed,
-                            'aria-label': `Додати ${item.name}`,
-                            onclick: () => changeQty(item.id, 1),
-                        }),
-                    ]),
-                ]);
-            }),
-        ]));
-    }
-    dom.menuList.replaceChildren(...blocks);
-}
-
-function changeQty(itemId, delta) {
-    const next = Math.max(0, Math.min(10, (app.cart.get(itemId) || 0) + delta));
-    if (next) app.cart.set(itemId, next); else app.cart.delete(itemId);
-    renderMenu();
-    renderTotals();
-}
-
-// Кліки летять паралельно, і відповіді можуть вернутися не в тому порядку,
-// в якому пішли. Кожен запит отримує номер; старіша відповідь не має права
-// затерти свіжішу картину вибору.
-let selectionTicket = 0;
-let appliedTicket = 0;
-
-const nextTicket = () => (selectionTicket += 1);
 
 function applySelection(selection, ticket = nextTicket()) {
     if (ticket < appliedTicket) return;
     appliedTicket = ticket;
     app.selection = selection;
-    if (!selection.seats.length) app.cart.clear();
     renderChosen();
-    renderMenu();
     renderTotals();
     renderTimer();
 }
@@ -536,10 +417,6 @@ dom.svg.addEventListener('keydown', (event) => {
     onSeatActivate(node);
 });
 
-dom.deliverSeat.addEventListener('change', () => {
-    app.deliverSeat = Number(dom.deliverSeat.value);
-});
-
 // ------------------------------------------------------------------- потік
 
 function connectStream() {
@@ -548,17 +425,16 @@ function connectStream() {
     app.stream = stream;
 
     stream.onopen = () => {
-        dom.live.innerHTML = '';
         dom.live.className = 'pill pill--live';
-        dom.live.append(el('span', { class: 'dot dot--pulse' }), 'наживо');
+        dom.live.replaceChildren(el('span', { class: 'dot dot--pulse' }), document.createTextNode('наживо'));
         if (app.everConnected) reload();   // могли пропустити зміни, поки не було звʼязку
         app.everConnected = true;
     };
 
     stream.onerror = () => {
-        dom.live.className = 'pill';
-        dom.live.innerHTML = '';
-        dom.live.append(el('span', { class: 'dot', style: 'background:var(--warn)' }), 'перепідключення…');
+        dom.live.className = 'pill pill--warn';
+        dom.live.replaceChildren(
+            el('span', { class: 'dot' }), document.createTextNode('перепідключення…'));
     };
 
     stream.onmessage = (event) => {
@@ -602,14 +478,11 @@ function refreshSelection() {
 // ----------------------------------------------------------------- оформлення
 
 dom.payBtn.addEventListener('click', () => {
-    const food = [...app.cart.entries()].map(([itemId, qty]) => {
-        const item = app.map.menu.find((m) => m.id === itemId);
-        return `${item.name} ×${qty}`;
-    });
+    const show = app.map.showtime;
     dom.checkoutSummary.textContent =
-        `${app.map.showtime.title} · ${clock(parseLocal(app.map.showtime.starts_at))} · `
-        + `${app.map.hall.name} · місця ${app.selection.seats.map((s) => s.label).join(', ')}`
-        + (food.length ? ` · ${food.join(', ')}` : '');
+        `${show.title} · ${clock(parseLocal(show.starts_at))} · ${app.map.cinema.name}, `
+        + `${app.map.hall.name} · місця ${app.selection.seats.map((s) => s.label).join(', ')} · `
+        + `${money(app.selection.total)}`;
     dom.checkout.showModal();
 });
 
@@ -627,13 +500,8 @@ dom.checkoutForm.addEventListener('submit', async (event) => {
                 email: data.get('email'),
                 phone: data.get('phone'),
             },
-            items: [...app.cart.entries()].map(([itemId, qty]) => ({
-                item_id: itemId,
-                qty,
-                seat_id: app.deliverSeat,
-            })),
         });
-        location.href = `/ticket?code=${encodeURIComponent(ticket.code)}`;
+        location.href = `/tickets?code=${encodeURIComponent(ticket.code)}`;
     } catch (error) {
         dom.checkout.close();
         toast(error.message, 'error', 6000);
@@ -661,17 +529,20 @@ dom.rivalBtn.addEventListener('click', async () => {
 // ------------------------------------------------------------------ старт
 
 function renderHead() {
-    const { showtime, hall } = app.map;
+    const { showtime, hall, cinema } = app.map;
     const starts = parseLocal(showtime.starts_at);
     document.title = `${showtime.title} · ${clock(starts)} — Кінемо`;
-    dom.hallName.textContent = hall.name;
+    dom.title.textContent = showtime.title;
+    dom.hallName.textContent = `${cinema.name} · ${hall.name}`;
+    dom.back.href = `/movie?id=${showtime.movie_id}`;
+    dom.back.textContent = '← інші сеанси';
     dom.head.replaceChildren(...[
-        el('strong', { text: showtime.title, style: 'color:var(--text)' }),
         el('span', { class: 'pill pill--accent', text: `${fullDate(starts)}, ${clock(starts)}` }),
         el('span', { class: 'pill', text: showtime.format }),
         el('span', { class: 'pill', text: minutes(showtime.duration_min) }),
         el('span', { class: 'pill', text: showtime.age_rating }),
-        hall.vip_only ? el('span', { class: 'pill pill--vip', text: 'VIP-зал' }) : null,
+        el('span', { class: 'pill', text: showtime.language }),
+        hall.food_service ? el('span', { class: 'pill pill--gold', text: 'меню до крісла' }) : null,
     ].filter(Boolean));
 }
 
@@ -686,11 +557,11 @@ async function reload() {
     drawLegend();
     refreshStats();
     const ticket = nextTicket();
-    const selection = await api(`/api/showtimes/${showtimeId}/selection`);
-    applySelection(selection, ticket);
+    applySelection(await api(`/api/showtimes/${showtimeId}/selection`), ticket);
 }
 
 async function start() {
+    await mountChrome({ active: 'afisha' });
     if (!showtimeId) {
         toast('Сеанс не вказано', 'error');
         return;

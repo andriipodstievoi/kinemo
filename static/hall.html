@@ -4,32 +4,25 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Схема залу — Кінемо</title>
+    <meta name="description" content="Вибір місця за інтерактивною схемою залу: місця підсвічуються в реальному часі, вибране тримається 10 хвилин.">
     <link rel="stylesheet" href="/css/app.css">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🎟️</text></svg>">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='27' font-size='27'>&#127916;</text></svg>">
 </head>
 <body>
-<header class="topbar">
-    <div class="topbar__inner">
-        <a class="brand" href="/">
-            <span class="brand__mark" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="#0a1020" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="2" y="6" width="20" height="13" rx="2.5"/>
-                    <path d="M2 11h20M8 6v5M16 6v5"/>
-                </svg>
-            </span>
-            Кінемо
-        </a>
-        <div id="showHead" class="topbar__meta" style="margin-left:0"></div>
-        <div class="topbar__meta">
-            <span class="pill" id="liveState"><span class="dot" style="background:var(--muted-2)"></span>підключаюсь…</span>
-            <a class="pill" href="/">← до афіші</a>
-        </div>
-    </div>
-</header>
-
 <main class="wrap">
+    <section class="hero" style="padding-bottom:0">
+        <div>
+            <h1 id="movieTitle">Зал</h1>
+            <div class="movie__meta" id="showHead"></div>
+        </div>
+        <div class="hero__aside">
+            <span class="pill" id="liveState"><span class="dot" style="background:var(--muted-2)"></span>підключаюсь…</span>
+            <a class="btn btn--sm btn--ghost" id="backLink" href="/">← до афіші</a>
+        </div>
+    </section>
+
     <div class="hall-layout">
-        <section class="screen-card">
+        <section class="card screen-card">
             <div class="screen-card__head">
                 <h2 id="hallName">Зал</h2>
                 <span class="pill" id="hallStats"></span>
@@ -56,19 +49,9 @@
                         style="margin-top:14px">
                     Оформити
                 </button>
-            </div>
-
-            <div class="card" id="menuCard" hidden>
-                <div class="card__head">
-                    <h2>Меню до крісла</h2>
-                    <span class="pill pill--vip" id="menuBadge">VIP</span>
-                </div>
-                <div class="menu-note" id="menuNote"></div>
-                <div class="deliver-to" id="deliverTo" hidden>
-                    <label for="deliverSeat">Нести до місця</label>
-                    <select id="deliverSeat"></select>
-                </div>
-                <div id="menuList"></div>
+                <p class="tiny muted" style="margin:10px 0 0">
+                    Їжу й напої до крісла замовляють після покупки — у «Моїх квитках».
+                </p>
             </div>
 
             <div class="card">
@@ -84,8 +67,8 @@
     </div>
 </main>
 
-<dialog id="checkout" class="card" style="max-width:460px;width:calc(100% - 32px);border:1px solid var(--line);">
-    <form method="dialog" id="checkoutForm">
+<dialog id="checkout">
+    <form method="dialog" id="checkoutForm" style="min-width:min(400px, 78vw)">
         <div class="card__head">
             <h2>Оформлення</h2>
             <button class="chosen__drop" type="button" id="closeCheckout" aria-label="Закрити">✕</button>

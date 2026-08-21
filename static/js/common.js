@@ -83,7 +83,21 @@ export function dayLabel(date, today = new Date()) {
 export const fullDate = (date) =>
     `${WEEKDAYS[date.getDay()]}, ${date.getDate()} ${MONTHS_FULL[date.getMonth()]}`;
 
-export const money = (value) => `${value} ₴`;
+/** Ціни живуть у євроцентах: 950 -> "9,50 €". */
+export const money = (cents) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
+
+/** Українська множина: 1 сеанс, 2 сеанси, 5 сеансів. */
+export function plural(count, one, few, many) {
+    const mod100 = count % 100;
+    const mod10 = count % 10;
+    if (mod100 >= 11 && mod100 <= 14) return `${count} ${many}`;
+    if (mod10 === 1) return `${count} ${one}`;
+    if (mod10 >= 2 && mod10 <= 4) return `${count} ${few}`;
+    return `${count} ${many}`;
+}
+
+export const showsWord = (n) => plural(n, 'сеанс', 'сеанси', 'сеансів');
+export const seatsWord = (n) => plural(n, 'місце', 'місця', 'місць');
 
 export function minutes(total) {
     const h = Math.floor(total / 60);

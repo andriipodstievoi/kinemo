@@ -1,140 +1,156 @@
-// Афіша: сеанси по днях, згруповані за фільмом і залом.
+// Афіша: сеанси обраного дня, згруповані за фільмом, кінотеатром і залом.
 
-import { api, el, qs, clock, dayLabel, parseLocal, minutes, money, toast } from './common.js';
+import { api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, toast } from './common.js';
+import { mountChrome, poster, selectedCinema } from './layout.js';
 
 const daysHost = qs('#days');
 const moviesHost = qs('#movies');
+const heroNote = qs('#heroNote');
 
-let showtimes = [];
-let activeDay = null;
+const state = { movies: [], showtimes: [], cinemas: [], day: null, cinema: 0 };
 
-function dayKey(showtime) {
-    return showtime.starts_at.slice(0, 10);
-}
+const dayKey = (show) => show.starts_at.slice(0, 10);
 
-function occupancy(showtime) {
-    const busy = showtime.seats_sold + showtime.seats_held;
-    return showtime.seats_total ? busy / showtime.seats_total : 0;
-}
-
-function renderDays() {
-    const keys = [...new Set(showtimes.map(dayKey))].sort();
-    daysHost.replaceChildren(...keys.map((key) => {
-        const date = parseLocal(`${key} 00:00`);
-        return el('button', {
-            type: 'button',
-            'aria-pressed': String(key === activeDay),
-            text: dayLabel(date),
-            onclick: () => {
-                activeDay = key;
-                renderDays();
-                renderMovies();
-            },
-        });
-    }));
-}
-
-function poster(movie) {
-    return el('div', {
-        class: 'movie__poster',
-        style: `background: linear-gradient(155deg, ${movie.accent}, ${movie.accent}22 62%, #0d1220);`,
-    }, [el('span', { text: movie.title })]);
-}
-
-function slot(showtime) {
-    const busy = occupancy(showtime);
-    const left = showtime.seats_total - showtime.seats_sold - showtime.seats_held;
+function slot(show) {
+    const busy = show.seats_total
+        ? (show.seats_sold + show.seats_held) / show.seats_total
+        : 0;
+    const left = show.seats_total - show.seats_sold - show.seats_held;
     const classes = ['slot'];
     if (busy > 0.75) classes.push('slot--tight');
     if (left <= 0) classes.push('slot--full');
 
     return el('a', {
         class: classes.join(' '),
-        href: `/hall?showtime=${showtime.id}`,
-        title: `${showtime.hall_name} · ${showtime.format}`,
+        href: `/hall?showtime=${show.id}`,
+        title: `${show.cinema_name} · ${show.hall_name} · ${show.format}`,
     }, [
-        el('span', { class: 'slot__time', text: clock(parseLocal(showtime.starts_at)) }),
+        el('span', { class: 'slot__time', text: clock(parseLocal(show.starts_at)) }),
         el('span', {
             class: 'slot__info',
             text: left <= 0 ? 'усе продано'
                 : busy > 0.75 ? `лишилось ${left}`
-                    : `від ${money(Math.round(showtime.base_price * 0.75 / 5) * 5)}`,
+                    : `від ${money(Math.round(show.base_price * 0.75 / 50) * 50)}`,
         }),
     ]);
 }
 
-function hallRow(hallName, tagline, vipOnly, slots) {
-    return el('div', { class: 'showtimes__hall' }, [
-        el('strong', {}, [
-            hallName,
-            vipOnly ? el('span', { class: 'pill pill--vip', text: 'VIP', style: 'margin-left:8px' }) : null,
+function hallLine(shows) {
+    const first = shows[0];
+    return el('div', { class: 'hall-line' }, [
+        el('div', { class: 'hall-line__name' }, [
+            first.hall_name,
+            el('small', { text: `${first.format} · ${first.language}` }),
         ]),
-        ...slots,
-        el('span', { class: 'tiny muted', text: tagline }),
+        el('div', { class: 'hall-line__times' }, shows.map(slot)),
     ]);
 }
 
+function groupBy(rows, key) {
+    const map = new Map();
+    for (const row of rows) {
+        const value = key(row);
+        if (!map.has(value)) map.set(value, []);
+        map.get(value).push(row);
+    }
+    return map;
+}
+
+function movieCard(movie, shows) {
+    const byCinema = groupBy(shows, (s) => s.cinema_id);
+    const blocks = [];
+    const manyCinemas = byCinema.size > 1;
+
+    for (const cinemaShows of byCinema.values()) {
+        if (manyCinemas) {
+            blocks.push(el('div', { class: 'cinema-group' }, [
+                el('h4', { text: cinemaShows[0].cinema_name }),
+            ]));
+        }
+        for (const hallShows of groupBy(cinemaShows, (s) => s.hall_id).values()) {
+            blocks.push(hallLine(hallShows.sort((a, b) => a.starts_at.localeCompare(b.starts_at))));
+        }
+    }
+
+    return el('article', { class: 'movie' }, [
+        el('a', { href: `/movie?id=${movie.id}`, 'aria-label': movie.title }, [poster(movie)]),
+        el('div', { style: 'min-width:0' }, [
+            el('div', { class: 'movie__head' }, [
+                el('h2', {}, [
+                    el('a', { href: `/movie?id=${movie.id}`, text: movie.title }),
+                    movie.original_title && movie.original_title !== movie.title
+                        ? el('span', { class: 'movie__orig', text: ` ${movie.original_title}` })
+                        : null,
+                ]),
+                el('span', { class: 'pill', text: movie.age_rating }),
+            ]),
+            el('div', { class: 'movie__meta' }, [
+                el('span', { class: 'pill', text: movie.genre }),
+                el('span', { class: 'pill', text: minutes(movie.duration_min) }),
+                movie.year < 2026 ? el('span', { class: 'pill pill--gold', text: `${movie.year}` }) : null,
+                movie.director && movie.director !== '—'
+                    ? el('span', { class: 'pill', text: movie.director }) : null,
+                ...[...new Set(shows.map((s) => s.format))]
+                    .map((f) => el('span', { class: 'pill pill--accent', text: f })),
+            ]),
+            el('p', { class: 'movie__synopsis', text: movie.synopsis }),
+            el('div', {}, blocks),
+        ]),
+    ]);
+}
+
+function renderDays() {
+    const keys = [...new Set(state.showtimes.map(dayKey))].sort();
+    daysHost.replaceChildren(...keys.map((key) => {
+        const date = parseLocal(`${key} 00:00`);
+        const count = state.showtimes.filter((s) => dayKey(s) === key).length;
+        return el('button', {
+            type: 'button',
+            'aria-pressed': String(key === state.day),
+            onclick: () => {
+                state.day = key;
+                renderDays();
+                renderMovies();
+            },
+        }, [
+            dayLabel(date),
+            el('small', { text: showsWord(count) }),
+        ]);
+    }));
+}
+
 function renderMovies() {
-    const today = showtimes.filter((s) => dayKey(s) === activeDay);
-    if (!today.length) {
+    const shows = state.showtimes.filter((s) => dayKey(s) === state.day);
+    if (!shows.length) {
         moviesHost.replaceChildren(el('p', { class: 'muted', text: 'На цей день сеансів немає.' }));
         return;
     }
-
-    const byMovie = new Map();
-    for (const showtime of today) {
-        if (!byMovie.has(showtime.movie_id)) byMovie.set(showtime.movie_id, []);
-        byMovie.get(showtime.movie_id).push(showtime);
-    }
-
-    const cards = [...byMovie.values()].map((group) => {
-        const movie = group[0];
-        const byHall = new Map();
-        for (const showtime of group) {
-            if (!byHall.has(showtime.hall_id)) byHall.set(showtime.hall_id, []);
-            byHall.get(showtime.hall_id).push(showtime);
-        }
-        const formats = [...new Set(group.map((s) => s.format))];
-
-        return el('article', { class: 'movie' }, [
-            poster(movie),
-            el('div', {}, [
-                el('div', { class: 'movie__title' }, [
-                    el('h2', { text: movie.title }),
-                    el('span', { class: 'pill', text: movie.age_rating }),
-                ]),
-                el('div', { class: 'movie__meta' }, [
-                    el('span', { class: 'pill', text: movie.genre }),
-                    el('span', { class: 'pill', text: minutes(movie.duration_min) }),
-                    ...formats.map((f) => el('span', { class: 'pill pill--accent', text: f })),
-                ]),
-                el('p', { class: 'movie__synopsis', text: movie.synopsis }),
-                el('div', { class: 'showtimes' },
-                    [...byHall.values()].map((hallGroup) => hallRow(
-                        hallGroup[0].hall_name,
-                        hallGroup[0].tagline,
-                        hallGroup[0].vip_only,
-                        hallGroup
-                            .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
-                            .map(slot),
-                    ))),
-            ]),
-        ]);
-    });
-
+    const byMovie = groupBy(shows, (s) => s.movie_id);
+    const cards = state.movies
+        .filter((movie) => byMovie.has(movie.id))
+        .map((movie) => movieCard(movie, byMovie.get(movie.id)));
     moviesHost.replaceChildren(...cards);
 }
 
 async function load() {
+    const cinema = state.cinema;
+    const suffix = cinema ? `?cinema=${cinema}` : '';
     try {
-        const data = await api('/api/showtimes');
-        showtimes = data.showtimes;
-        if (!showtimes.length) {
-            moviesHost.replaceChildren(el('p', { class: 'muted', text: 'Розклад порожній.' }));
-            return;
-        }
-        const keys = [...new Set(showtimes.map(dayKey))].sort();
-        if (!activeDay || !keys.includes(activeDay)) activeDay = keys[0];
+        const data = await api(`/api/afisha${suffix}`);
+        state.movies = data.movies;
+        state.showtimes = data.showtimes;
+        state.cinemas = data.cinemas;
+
+        const keys = [...new Set(state.showtimes.map(dayKey))].sort();
+        if (!state.day || !keys.includes(state.day)) state.day = keys[0] || null;
+
+        const picked = data.cinemas.find((c) => c.id === cinema);
+        heroNote.textContent = picked
+            ? `${picked.name}, ${picked.address}. Оберіть сеанс — далі відкриється схема залу `
+              + 'з місцями, які оновлюються в реальному часі.'
+            : 'Оберіть сеанс — далі відкриється схема залу. Місця, які хтось саме зараз '
+              + 'обирає, підсвічуються оранжевим у вас на очах, а ваш вибір тримається 10 хвилин.';
+
         renderDays();
         renderMovies();
     } catch (error) {
@@ -143,6 +159,19 @@ async function load() {
     }
 }
 
-load();
-// Зайнятість змінюється, поки людина дивиться афішу.
-setInterval(load, 20000);
+async function start() {
+    state.cinema = selectedCinema();
+    await mountChrome({
+        active: 'afisha',
+        onCinemaChange: (id) => {
+            state.cinema = id;
+            state.day = null;
+            load();
+        },
+    });
+    await load();
+    // Зайнятість змінюється, поки людина дивиться афішу.
+    setInterval(load, 25000);
+}
+
+start();
