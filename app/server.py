@@ -14,7 +14,7 @@ import time
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from . import booking, db, seed
 from .events import bus, showtime_topic
@@ -28,8 +28,11 @@ KEEPALIVE_INTERVAL = 20
 
 PAGES = {
     "/": "index.html",
+    "/movie": "movie.html",
     "/hall": "hall.html",
-    "/ticket": "ticket.html",
+    "/tickets": "tickets.html",
+    "/ticket": "tickets.html",
+    "/cinemas": "cinemas.html",
     "/monitor": "monitor.html",
 }
 
@@ -148,17 +151,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.api_post(path)
         except booking.BookingError as err:
             status = {"not_found": 404, "hold_expired": 409, "seat_taken": 409,
-                      "started": 409}.get(err.code, 400)
+                      "started": 409, "order_closed": 409, "not_yours": 403}.get(err.code, 400)
             self.send_error_json(err.code, err.message, status, err.extra)
         except (BrokenPipeError, ConnectionResetError):
             pass
 
     def api_get(self, path: str):
         token = self._session_token()
+        query = parse_qs(urlparse(self.path).query)
+        cinema = query.get("cinema", [None])[0]
+        cinema_id = int(cinema) if cinema and cinema.isdigit() else None
 
-        if path == "/api/showtimes":
-            return self.send_json({"showtimes": booking.list_showtimes(),
-                                   "categories": booking.categories()})
+        if path == "/api/afisha":
+            return self.send_json(booking.afisha(cinema_id))
+        if path == "/api/cinemas":
+            return self.send_json({"cinemas": booking.cinemas(),
+                                   "halls": {c["id"]: booking.halls_of(c["id"])
+                                             for c in booking.cinemas()}})
+        if path == "/api/menu":
+            return self.send_json({"menu": booking.menu_items()})
+        if path == "/api/tickets":
+            return self.send_json(booking.my_tickets(token))
+
+        match = re.fullmatch(r"/api/movies/(\d+)", path)
+        if match:
+            return self.send_json(booking.movie_page(int(match.group(1)), cinema_id))
 
         match = re.fullmatch(r"/api/showtimes/(\d+)/(seatmap|selection|stats|stream)", path)
         if match:
@@ -179,6 +196,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_post(self, path: str):
         token = self._session_token()
+
+        match = re.fullmatch(r"/api/bookings/([A-Za-z0-9-]{4,24})/items", path)
+        if match:
+            payload = self.read_json()
+            items = payload.get("items") or []
+            if not isinstance(items, list) or len(items) > 60:
+                raise booking.BookingError("bad_payload", "Некоректне замовлення")
+            return self.send_json(booking.order_food(match.group(1).upper(), token, items))
+
         match = re.fullmatch(r"/api/showtimes/(\d+)/(hold|release|extend|confirm|rival)", path)
         if not match:
             return self.send_error_json("not_found", "Немає такого ресурсу", 404)
@@ -195,10 +221,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(booking.rival_hold(showtime_id, token,
                                                      int(payload.get("count") or 1)))
         customer = payload.get("customer") or {}
-        items = payload.get("items") or []
-        if not isinstance(customer, dict) or not isinstance(items, list) or len(items) > 40:
-            raise booking.BookingError("bad_payload", "Некоректні дані замовлення")
-        return self.send_json(booking.confirm(showtime_id, token, customer, items), 201)
+        if not isinstance(customer, dict):
+            raise booking.BookingError("bad_payload", "Некоректні дані покупця")
+        return self.send_json(booking.confirm(showtime_id, token, customer), 201)
 
     # ------------------------------------------------------------------- SSE
 

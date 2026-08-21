@@ -102,8 +102,7 @@ def test_double_sale():
     seat = free_seat(showtime)["id"]
 
     booking.hold_seats(showtime, [seat], "buyer")
-    ticket = booking.confirm(showtime, "buyer",
-                             {"name": "Оля", "email": "olya@example.com"}, [])
+    ticket = booking.confirm(showtime, "buyer", {"name": "Оля", "email": "olya@example.com"})
     check(len(ticket["seats"]) == 1 and ticket["total"] > 0, "квиток створено")
 
     result = booking.hold_seats(showtime, [seat], "latecomer")
@@ -111,15 +110,15 @@ def test_double_sale():
           "продане місце не можна утримати")
 
     try:
-        booking.confirm(showtime, "nobody", {"name": "Ніхто", "email": "n@example.com"}, [])
+        booking.confirm(showtime, "nobody", {"name": "Ніхто", "email": "n@example.com"})
         check(False, "викуп без утримання має падати")
     except booking.BookingError as err:
         check(err.code == "hold_expired", "викуп без утримання відхилено")
 
 
 def test_food_rules():
-    """Меню до крісла: VIP-позиції тільки на VIP/Love, і лише у свої місця."""
-    print("замовлення до місця")
+    """Меню до крісла замовляють уже після покупки — і лише на свої місця."""
+    print("замовлення до крісла")
     vip_showtime = db.query_one(
         "SELECT st.id FROM showtimes st JOIN halls h ON h.id=st.hall_id"
         " WHERE h.vip_only=1 ORDER BY st.id LIMIT 1")["id"]
@@ -127,22 +126,38 @@ def test_food_rules():
         "SELECT st.id FROM showtimes st JOIN halls h ON h.id=st.hall_id"
         " WHERE h.vip_only=0 AND h.food_service=0 ORDER BY st.id LIMIT 1")["id"]
     vip_item = db.query_one("SELECT id FROM menu_items WHERE vip_only=1 LIMIT 1")["id"]
+    plain_item = db.query_one("SELECT id FROM menu_items WHERE vip_only=0 LIMIT 1")["id"]
 
     seat = free_seat(vip_showtime)
     booking.hold_seats(vip_showtime, [seat["id"]], "vip-guest")
-    ticket = booking.confirm(vip_showtime, "vip-guest",
-                             {"name": "Тарас", "email": "t@example.com"},
-                             [{"item_id": vip_item, "seat_id": seat["id"], "qty": 2}])
+    ticket = booking.confirm(vip_showtime, "vip-guest", {"name": "Тарас", "email": "t@example.com"})
+    check(ticket["food_open"] and not ticket["items"], "квиток куплено, кухня відкрита")
+
+    ticket = booking.order_food(ticket["code"], "vip-guest",
+                                [{"item_id": vip_item, "seat_id": seat["id"], "qty": 2}])
     check(ticket["food_total"] > 0 and ticket["items"][0]["seat"],
-          "у VIP-залі страву прикріплено до конкретного крісла")
+          "страву прикріплено до конкретного крісла")
+
+    ticket = booking.order_food(ticket["code"], "vip-guest",
+                                [{"item_id": vip_item, "seat_id": seat["id"], "qty": 0}])
+    check(not ticket["items"] and ticket["food_total"] == 0, "нульова кількість прибирає позицію")
+
+    try:
+        booking.order_food(ticket["code"], "stranger",
+                           [{"item_id": plain_item, "seat_id": seat["id"], "qty": 1}])
+        check(False, "чужий квиток має бути недоступний")
+    except booking.BookingError as err:
+        check(err.code == "not_yours", "до чужого квитка замовити не можна")
 
     econom = next(s for s in booking.seat_map(classic_showtime, "econom-guest")["seats"]
                   if s["state"] == "free" and s["category"] == "econom")
     booking.hold_seats(classic_showtime, [econom["id"]], "econom-guest")
+    cheap = booking.confirm(classic_showtime, "econom-guest",
+                            {"name": "Іван", "email": "i@example.com"})
+    check(not cheap["food_open"], "в економ-місця обслуговування до крісла недоступне")
     try:
-        booking.confirm(classic_showtime, "econom-guest",
-                        {"name": "Іван", "email": "i@example.com"},
-                        [{"item_id": vip_item, "seat_id": econom["id"], "qty": 1}])
+        booking.order_food(cheap["code"], "econom-guest",
+                           [{"item_id": plain_item, "seat_id": econom["id"], "qty": 1}])
         check(False, "економ не має отримувати обслуговування до місця")
     except booking.BookingError as err:
         check(err.code == "no_service", "до економ-місця страву не приймають")

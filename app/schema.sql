@@ -1,16 +1,31 @@
 PRAGMA foreign_keys = ON;
 
+-- Мережа: два кінотеатри в Ризі. Ціни всюди в євроцентах.
+CREATE TABLE IF NOT EXISTS cinemas (
+    id       INTEGER PRIMARY KEY,
+    name     TEXT NOT NULL,
+    city     TEXT NOT NULL DEFAULT 'Рига',
+    address  TEXT NOT NULL DEFAULT '',
+    transit  TEXT NOT NULL DEFAULT '',
+    tagline  TEXT NOT NULL DEFAULT '',
+    lat      REAL,
+    lon      REAL,
+    sort     INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS halls (
     id            INTEGER PRIMARY KEY,
+    cinema_id     INTEGER NOT NULL REFERENCES cinemas(id) ON DELETE CASCADE,
     name          TEXT    NOT NULL,
-    kind          TEXT    NOT NULL,                 -- classic | vip | imax
+    kind          TEXT    NOT NULL,                 -- classic | vip | imax | lux
     tagline       TEXT    NOT NULL DEFAULT '',
-    vip_only      INTEGER NOT NULL DEFAULT 0,       -- зал, де всі місця VIP
+    vip_only      INTEGER NOT NULL DEFAULT 0,       -- зал, де всі місця преміальні
     food_service  INTEGER NOT NULL DEFAULT 0,       -- обслуговування до крісла в усьому залі
     view_w        REAL    NOT NULL DEFAULT 1080,
     view_h        REAL    NOT NULL DEFAULT 680,
-    screen_curve  REAL    NOT NULL DEFAULT 46       -- прогин екрана й рядів, px
+    screen_curve  REAL    NOT NULL DEFAULT 46
 );
+CREATE INDEX IF NOT EXISTS idx_halls_cinema ON halls(cinema_id);
 
 CREATE TABLE IF NOT EXISTS seat_categories (
     code         TEXT    PRIMARY KEY,
@@ -32,19 +47,27 @@ CREATE TABLE IF NOT EXISTS seats (
     y         REAL    NOT NULL,
     w         REAL    NOT NULL,
     h         REAL    NOT NULL,
-    rotation  REAL    NOT NULL DEFAULT 0,
     UNIQUE (hall_id, row_no, seat_no)
 );
 CREATE INDEX IF NOT EXISTS idx_seats_hall ON seats(hall_id);
 
+-- Фільми справжні — ті, що йдуть у прокаті просто зараз. Сеанси нижче вигадані.
 CREATE TABLE IF NOT EXISTS movies (
-    id           INTEGER PRIMARY KEY,
-    title        TEXT    NOT NULL,
-    genre        TEXT    NOT NULL,
-    duration_min INTEGER NOT NULL,
-    age_rating   TEXT    NOT NULL DEFAULT '12+',
-    synopsis     TEXT    NOT NULL DEFAULT '',
-    accent       TEXT    NOT NULL DEFAULT '#7aa2ff'
+    id             INTEGER PRIMARY KEY,
+    title          TEXT    NOT NULL,
+    original_title TEXT    NOT NULL DEFAULT '',
+    genre          TEXT    NOT NULL,
+    duration_min   INTEGER NOT NULL,
+    age_rating     TEXT    NOT NULL DEFAULT '12+',
+    country        TEXT    NOT NULL DEFAULT '',
+    director       TEXT    NOT NULL DEFAULT '',
+    year           INTEGER NOT NULL DEFAULT 2026,
+    synopsis       TEXT    NOT NULL DEFAULT '',
+    accent         TEXT    NOT NULL DEFAULT '#e11d34',
+    accent_2       TEXT    NOT NULL DEFAULT '#2a1620',
+    status         TEXT    NOT NULL DEFAULT 'now',  -- now | soon
+    badge          TEXT    NOT NULL DEFAULT '',     -- Прем'єра, Ретро, Кіно + музика…
+    sort           INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS showtimes (
@@ -53,12 +76,14 @@ CREATE TABLE IF NOT EXISTS showtimes (
     hall_id    INTEGER NOT NULL REFERENCES halls(id) ON DELETE CASCADE,
     starts_at  TEXT    NOT NULL,                    -- локальний час, 'YYYY-MM-DD HH:MM'
     format     TEXT    NOT NULL DEFAULT '2D',
-    language   TEXT    NOT NULL DEFAULT 'Укр. дубляж',
-    base_price INTEGER NOT NULL                     -- грн, множиться на коефіцієнт категорії
+    language   TEXT    NOT NULL DEFAULT 'ENG · субтитри LV, RU',
+    base_price INTEGER NOT NULL,                    -- євроценти
+    UNIQUE (hall_id, starts_at)
 );
 CREATE INDEX IF NOT EXISTS idx_showtimes_start ON showtimes(starts_at);
+CREATE INDEX IF NOT EXISTS idx_showtimes_movie ON showtimes(movie_id);
 
--- Одне активне бронювання-утримання на місце сеансу. UNIQUE — останній рубіж проти гонок.
+-- Одне активне утримання на місце сеансу. UNIQUE — останній рубіж проти гонок.
 CREATE TABLE IF NOT EXISTS holds (
     id            INTEGER PRIMARY KEY,
     showtime_id   INTEGER NOT NULL REFERENCES showtimes(id) ON DELETE CASCADE,
@@ -80,13 +105,12 @@ CREATE TABLE IF NOT EXISTS bookings (
     customer_email TEXT    NOT NULL,
     customer_phone TEXT    NOT NULL DEFAULT '',
     seats_total    INTEGER NOT NULL DEFAULT 0,
-    food_total     INTEGER NOT NULL DEFAULT 0,
-    total          INTEGER NOT NULL DEFAULT 0,
     status         TEXT    NOT NULL DEFAULT 'paid',
     created_at     TEXT    NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_bookings_session ON bookings(session_token);
 
--- Продане місце. UNIQUE(showtime_id, seat_id) гарантує, що двічі продати неможливо.
+-- Продане місце. UNIQUE(showtime_id, seat_id) гарантує, що двічі продати не вийде.
 CREATE TABLE IF NOT EXISTS booking_seats (
     id          INTEGER PRIMARY KEY,
     booking_id  INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
@@ -96,6 +120,7 @@ CREATE TABLE IF NOT EXISTS booking_seats (
     UNIQUE (showtime_id, seat_id)
 );
 CREATE INDEX IF NOT EXISTS idx_booking_seats_showtime ON booking_seats(showtime_id);
+CREATE INDEX IF NOT EXISTS idx_booking_seats_booking ON booking_seats(booking_id);
 
 CREATE TABLE IF NOT EXISTS menu_items (
     id       INTEGER PRIMARY KEY,
@@ -103,14 +128,19 @@ CREATE TABLE IF NOT EXISTS menu_items (
     section  TEXT    NOT NULL,                      -- snacks | drinks | hot | bar
     price    INTEGER NOT NULL,
     vip_only INTEGER NOT NULL DEFAULT 0,
-    note     TEXT    NOT NULL DEFAULT ''
+    note     TEXT    NOT NULL DEFAULT '',
+    sort     INTEGER NOT NULL DEFAULT 0
 );
 
+-- Замовлення до крісла оформлюється вже після покупки, у «Моїх квитках».
 CREATE TABLE IF NOT EXISTS booking_items (
     id         INTEGER PRIMARY KEY,
     booking_id INTEGER NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
     item_id    INTEGER NOT NULL REFERENCES menu_items(id),
-    seat_id    INTEGER          REFERENCES seats(id), -- до якого крісла нести
+    seat_id    INTEGER NOT NULL REFERENCES seats(id),
     qty        INTEGER NOT NULL,
-    price      INTEGER NOT NULL
+    price      INTEGER NOT NULL,
+    created_at TEXT    NOT NULL DEFAULT '',
+    UNIQUE (booking_id, item_id, seat_id)
 );
+CREATE INDEX IF NOT EXISTS idx_booking_items_booking ON booking_items(booking_id);

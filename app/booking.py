@@ -1,4 +1,4 @@
-"""Ядро: утримання місць, гонки, прострочення, викуп.
+"""Ядро: утримання місць, гонки, прострочення, викуп, замовлення до крісла.
 
 Правила, які тут тримаються:
 
@@ -6,19 +6,26 @@
 * продане місце не можна ні утримати, ні продати вдруге (UNIQUE у booking_seats);
 * утримання живе 10 хвилин від першого вибраного місця; додавання ще одного
   місця дедлайн не подовжує — інакше кошик можна тримати вічно;
-* перевірка "вільне?" і запис утримання відбуваються в одній транзакції
+* перевірка «вільне?» і запис утримання відбуваються в одній транзакції
   BEGIN IMMEDIATE, тож двоє одночасних клієнтів не можуть обидва виграти.
+
+Їжу та напої замовляють уже після покупки — у «Моїх квитках», до конкретного
+крісла, і тільки якщо це крісло обслуговують.
 """
 
 import hashlib
 import secrets
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from . import db, events
 
 HOLD_TTL_SECONDS = 600          # 10 хвилин
 RIVAL_TTL_SECONDS = 90          # скільки тримає місце демо-суперник
 MAX_SEATS_PER_SESSION = 8
+ORDER_CLOSES_BEFORE_END = 15    # за скільки хвилин до кінця сеансу кухня закривається
+
+FOOD_CATEGORIES = ("comfort", "love", "vip")
+VIP_CATEGORIES = ("vip", "love")
 
 
 class BookingError(Exception):
@@ -35,7 +42,12 @@ def session_hash(token: str) -> str:
 
 
 def price_of(base_price: int, multiplier: float) -> int:
-    return int(round(base_price * multiplier / 5.0)) * 5
+    """Ціна в євроцентах, округлена до 50 центів — як у справжній касі."""
+    return int(round(base_price * multiplier / 50.0)) * 50
+
+
+def _local_now() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
 # ---------------------------------------------------------------- прострочення
@@ -69,37 +81,89 @@ def sweep_expired() -> int:
     return len(freed)
 
 
-# -------------------------------------------------------------------- читання
+# --------------------------------------------------------------------- афіша
 
-def list_showtimes() -> list[dict]:
-    rows = db.query(
-        "SELECT st.id, st.starts_at, st.format, st.language, st.base_price,"
-        "       m.id AS movie_id, m.title, m.genre, m.duration_min, m.age_rating,"
-        "       m.synopsis, m.accent,"
-        "       h.id AS hall_id, h.name AS hall_name, h.kind AS hall_kind,"
-        "       h.tagline, h.vip_only, h.food_service,"
-        "       (SELECT COUNT(*) FROM seats s WHERE s.hall_id = h.id) AS seats_total,"
-        "       (SELECT COUNT(*) FROM booking_seats b WHERE b.showtime_id = st.id) AS seats_sold,"
-        "       (SELECT COUNT(*) FROM holds hd WHERE hd.showtime_id = st.id"
-        "        AND hd.expires_at > ?) AS seats_held"
-        " FROM showtimes st"
-        " JOIN movies m ON m.id = st.movie_id"
-        " JOIN halls h ON h.id = st.hall_id"
-        " WHERE st.starts_at >= ?"
-        " ORDER BY st.starts_at, h.id",
-        (db.now_ts(), datetime.now().strftime("%Y-%m-%d %H:%M")),
-    )
-    return [dict(row) for row in rows]
+SHOWTIME_COLUMNS = (
+    "SELECT st.id, st.starts_at, st.format, st.language, st.base_price,"
+    "       st.movie_id, st.hall_id,"
+    "       h.name AS hall_name, h.kind AS hall_kind, h.vip_only, h.food_service,"
+    "       h.cinema_id, c.name AS cinema_name, c.city,"
+    "       (SELECT COUNT(*) FROM seats s WHERE s.hall_id = h.id) AS seats_total,"
+    "       (SELECT COUNT(*) FROM booking_seats b WHERE b.showtime_id = st.id) AS seats_sold,"
+    "       (SELECT COUNT(*) FROM holds hd WHERE hd.showtime_id = st.id"
+    "        AND hd.expires_at > ?) AS seats_held"
+    " FROM showtimes st"
+    " JOIN halls h ON h.id = st.hall_id"
+    " JOIN cinemas c ON c.id = h.cinema_id"
+)
+
+
+def cinemas() -> list[dict]:
+    return [dict(row) for row in db.query(
+        "SELECT c.*, (SELECT COUNT(*) FROM halls h WHERE h.cinema_id = c.id) AS halls,"
+        "       (SELECT COUNT(*) FROM seats s JOIN halls h ON h.id = s.hall_id"
+        "        WHERE h.cinema_id = c.id) AS seats"
+        " FROM cinemas c ORDER BY c.sort, c.id")]
+
+
+def halls_of(cinema_id: int) -> list[dict]:
+    return [dict(row) for row in db.query(
+        "SELECT h.id, h.name, h.kind, h.tagline, h.vip_only, h.food_service,"
+        "       (SELECT COUNT(*) FROM seats s WHERE s.hall_id = h.id) AS seats"
+        " FROM halls h WHERE h.cinema_id = ? ORDER BY h.id", (cinema_id,))]
+
+
+def movies() -> list[dict]:
+    return [dict(row) for row in db.query(
+        "SELECT * FROM movies WHERE status = 'now' ORDER BY sort, id")]
+
+
+def afisha(cinema_id: int | None = None) -> dict:
+    params: list = [db.now_ts(), _local_now()]
+    sql = SHOWTIME_COLUMNS + " WHERE st.starts_at >= ?"
+    if cinema_id:
+        sql += " AND h.cinema_id = ?"
+        params.append(cinema_id)
+    sql += " ORDER BY st.starts_at, h.cinema_id, h.id"
+
+    shows = [dict(row) for row in db.query(sql, tuple(params))]
+    shown = {show["movie_id"] for show in shows}
+    return {
+        "cinemas": cinemas(),
+        "movies": [movie for movie in movies() if movie["id"] in shown],
+        "showtimes": shows,
+        "categories": categories(),
+    }
+
+
+def movie_page(movie_id: int, cinema_id: int | None = None) -> dict:
+    movie = db.query_one("SELECT * FROM movies WHERE id = ?", (movie_id,))
+    if movie is None:
+        raise BookingError("not_found", "Такого фільму немає в афіші")
+    params: list = [db.now_ts(), _local_now(), movie_id]
+    sql = SHOWTIME_COLUMNS + " WHERE st.starts_at >= ? AND st.movie_id = ?"
+    if cinema_id:
+        sql += " AND h.cinema_id = ?"
+        params.append(cinema_id)
+    sql += " ORDER BY st.starts_at"
+    return {
+        "movie": dict(movie),
+        "showtimes": [dict(row) for row in db.query(sql, tuple(params))],
+        "cinemas": cinemas(),
+    }
 
 
 def _showtime_row(showtime_id: int):
     row = db.query_one(
-        "SELECT st.*, m.title, m.genre, m.duration_min, m.age_rating, m.synopsis, m.accent,"
+        "SELECT st.*, m.title, m.original_title, m.genre, m.duration_min, m.age_rating,"
+        "       m.synopsis, m.accent, m.accent_2, m.director, m.year,"
         "       h.name AS hall_name, h.kind AS hall_kind, h.tagline, h.vip_only,"
-        "       h.food_service AS hall_food_service, h.view_w, h.view_h, h.screen_curve"
+        "       h.food_service AS hall_food_service, h.view_w, h.view_h, h.screen_curve,"
+        "       h.cinema_id, c.name AS cinema_name, c.address, c.city"
         " FROM showtimes st"
         " JOIN movies m ON m.id = st.movie_id"
         " JOIN halls h ON h.id = st.hall_id"
+        " JOIN cinemas c ON c.id = h.cinema_id"
         " WHERE st.id = ?",
         (showtime_id,),
     )
@@ -113,24 +177,17 @@ def categories() -> list[dict]:
         "SELECT code, title, multiplier, capacity, food_service, note FROM seat_categories")]
 
 
-def menu(showtime_id: int) -> list[dict]:
-    show = _showtime_row(showtime_id)
-    items = [dict(row) for row in db.query(
-        "SELECT id, name, section, price, vip_only, note FROM menu_items ORDER BY section, price")]
-    for item in items:
-        item["available"] = bool(show["hall_food_service"] or show["vip_only"]) or not item["vip_only"]
-    return items
+def menu_items() -> list[dict]:
+    return [dict(row) for row in db.query(
+        "SELECT id, name, section, price, vip_only, note FROM menu_items ORDER BY sort, id")]
 
 
 def seat_map(showtime_id: int, token: str) -> dict:
     show = _showtime_row(showtime_id)
     now = db.now_ts()
 
-    sold = {
-        row["seat_id"]: row["booking_id"]
-        for row in db.query(
-            "SELECT seat_id, booking_id FROM booking_seats WHERE showtime_id = ?", (showtime_id,))
-    }
+    sold = {row["seat_id"] for row in db.query(
+        "SELECT seat_id FROM booking_seats WHERE showtime_id = ?", (showtime_id,))}
     held = {
         row["seat_id"]: (row["session_token"], row["expires_at"])
         for row in db.query(
@@ -169,7 +226,6 @@ def seat_map(showtime_id: int, token: str) -> dict:
             "state": state,
         })
 
-    deadline = min((held[s][1] for s in mine), default=None)
     return {
         "showtime": {
             "id": show["id"],
@@ -177,12 +233,15 @@ def seat_map(showtime_id: int, token: str) -> dict:
             "format": show["format"],
             "language": show["language"],
             "base_price": show["base_price"],
+            "movie_id": show["movie_id"],
             "title": show["title"],
+            "original_title": show["original_title"],
             "genre": show["genre"],
             "duration_min": show["duration_min"],
             "age_rating": show["age_rating"],
             "synopsis": show["synopsis"],
             "accent": show["accent"],
+            "accent_2": show["accent_2"],
         },
         "hall": {
             "id": show["hall_id"],
@@ -195,10 +254,15 @@ def seat_map(showtime_id: int, token: str) -> dict:
             "view_h": show["view_h"],
             "screen_curve": show["screen_curve"],
         },
+        "cinema": {
+            "id": show["cinema_id"],
+            "name": show["cinema_name"],
+            "address": show["address"],
+            "city": show["city"],
+        },
         "seats": seats,
         "categories": categories(),
-        "menu": menu(showtime_id),
-        "selection": {"seats": mine, "expires_at": deadline},
+        "selection": {"seats": mine},
         "session": session_hash(token),
         "server_time": now,
         "hold_ttl": HOLD_TTL_SECONDS,
@@ -210,10 +274,10 @@ def seat_map(showtime_id: int, token: str) -> dict:
 
 def hold_seats(showtime_id: int, seat_ids: list[int], token: str) -> dict:
     show = _showtime_row(showtime_id)
-    if datetime.strptime(show["starts_at"], "%Y-%m-%d %H:%M") <= datetime.now():
+    if show["starts_at"] <= _local_now():
         raise BookingError("started", "Сеанс уже почався")
 
-    taken: list[dict] = []
+    taken: list[int] = []
     rejected: list[dict] = []
 
     with db.write_tx() as conn:
@@ -231,8 +295,8 @@ def hold_seats(showtime_id: int, seat_ids: list[int], token: str) -> dict:
 
         for seat_id in seat_ids:
             seat = conn.execute(
-                "SELECT s.id, s.row_label, s.seat_no FROM seats s"
-                " WHERE s.id = ? AND s.hall_id = ?", (seat_id, show["hall_id"])).fetchone()
+                "SELECT s.id FROM seats s WHERE s.id = ? AND s.hall_id = ?",
+                (seat_id, show["hall_id"])).fetchone()
             if seat is None:
                 rejected.append({"seat": seat_id, "reason": "unknown"})
                 continue
@@ -260,15 +324,15 @@ def hold_seats(showtime_id: int, seat_ids: list[int], token: str) -> dict:
                 " VALUES (?,?,?,?,?)",
                 (showtime_id, seat_id, token, now, deadline))
             held_count += 1
-            taken.append({"seat": seat_id})
+            taken.append(seat_id)
 
     _announce_freed(freed)
     if taken:
         events.publish_seats(showtime_id, [
-            {"seat": item["seat"], "state": "held", "by": session_hash(token)} for item in taken])
+            {"seat": seat_id, "state": "held", "by": session_hash(token)} for seat_id in taken])
 
     return {
-        "held": [item["seat"] for item in taken],
+        "held": taken,
         "rejected": rejected,
         "selection": _selection(showtime_id, token),
         "server_time": db.now_ts(),
@@ -278,8 +342,7 @@ def hold_seats(showtime_id: int, seat_ids: list[int], token: str) -> dict:
 def release_seats(showtime_id: int, seat_ids: list[int], token: str) -> dict:
     released: list[int] = []
     with db.write_tx() as conn:
-        now = db.now_ts()
-        freed = _purge_expired(conn, now)
+        freed = _purge_expired(conn, db.now_ts())
         for seat_id in seat_ids:
             changed = conn.execute(
                 "DELETE FROM holds WHERE showtime_id = ? AND seat_id = ? AND session_token = ?",
@@ -316,8 +379,6 @@ def _selection(showtime_id: int, token: str) -> dict:
     seats = [{
         "id": row["seat_id"],
         "label": f"{row['row_label']}{row['seat_no']}",
-        "row_label": row["row_label"],
-        "seat_no": row["seat_no"],
         "category": row["category"],
         "capacity": row["capacity"],
         "food": bool(row["food_service"] or show["hall_food_service"]),
@@ -339,12 +400,10 @@ def selection(showtime_id: int, token: str) -> dict:
 def extend_hold(showtime_id: int, token: str) -> dict:
     """Одноразове продовження на повний строк — коли людина справді ще тут."""
     with db.write_tx() as conn:
-        now = db.now_ts()
-        freed = _purge_expired(conn, now)
-        rows = conn.execute(
+        freed = _purge_expired(conn, db.now_ts())
+        if not conn.execute(
             "SELECT COUNT(*) AS n FROM holds WHERE showtime_id = ? AND session_token = ?",
-            (showtime_id, token)).fetchone()
-        if not rows["n"]:
+            (showtime_id, token)).fetchone()["n"]:
             raise BookingError("hold_expired", "Час вибору вичерпано, оберіть місця знову")
         conn.execute(
             "UPDATE holds SET expires_at = ? WHERE showtime_id = ? AND session_token = ?",
@@ -362,7 +421,7 @@ def _new_code(conn) -> str:
             return code
 
 
-def confirm(showtime_id: int, token: str, customer: dict, items: list[dict]) -> dict:
+def confirm(showtime_id: int, token: str, customer: dict) -> dict:
     name = (customer.get("name") or "").strip()
     email = (customer.get("email") or "").strip()
     phone = (customer.get("phone") or "").strip()
@@ -378,8 +437,7 @@ def confirm(showtime_id: int, token: str, customer: dict, items: list[dict]) -> 
         freed = _purge_expired(conn, now)
 
         holds = conn.execute(
-            "SELECT h.seat_id, s.row_label, s.seat_no, s.category, c.multiplier, c.food_service"
-            " FROM holds h"
+            "SELECT h.seat_id, c.multiplier FROM holds h"
             " JOIN seats s ON s.id = h.seat_id"
             " JOIN seat_categories c ON c.code = s.category"
             " WHERE h.showtime_id = ? AND h.session_token = ?"
@@ -391,57 +449,13 @@ def confirm(showtime_id: int, token: str, customer: dict, items: list[dict]) -> 
 
         seat_prices = {row["seat_id"]: price_of(show["base_price"], row["multiplier"])
                        for row in holds}
-        seats_total = sum(seat_prices.values())
-
-        # їжа: до якого крісла несуть і чи має це крісло обслуговування
-        food_rows = []
-        food_total = 0
-        for entry in items:
-            try:
-                item_id = int(entry.get("item_id"))
-                qty = int(entry.get("qty", 1))
-            except (TypeError, ValueError):
-                raise BookingError("bad_item", "Некоректна позиція меню")
-            if qty <= 0:
-                continue
-            if qty > 10:
-                raise BookingError("bad_item", "Забагато однакових позицій")
-            item = conn.execute(
-                "SELECT id, name, price, vip_only FROM menu_items WHERE id = ?",
-                (item_id,)).fetchone()
-            if item is None:
-                raise BookingError("bad_item", "Такої позиції меню немає")
-
-            seat_id = entry.get("seat_id")
-            seat = None
-            if seat_id is not None:
-                seat_id = int(seat_id)
-                seat = next((row for row in holds if row["seat_id"] == seat_id), None)
-                if seat is None:
-                    raise BookingError("bad_item", "Замовлення до чужого місця")
-            if seat is not None:
-                serviced = bool(seat["food_service"] or show["hall_food_service"])
-                if not serviced:
-                    raise BookingError(
-                        "no_service",
-                        f"До місця {seat['row_label']}{seat['seat_no']} не подають — "
-                        "оберіть Комфорт, Love або VIP")
-                if item["vip_only"] and not (show["vip_only"] or seat["category"] in ("vip", "love")):
-                    raise BookingError("vip_only",
-                                       f"«{item['name']}» подають лише на VIP і Love")
-            elif item["vip_only"]:
-                raise BookingError("vip_only", f"«{item['name']}» потрібно прикріпити до VIP-місця")
-
-            food_rows.append((item_id, seat_id, qty, item["price"]))
-            food_total += qty * item["price"]
-
         code = _new_code(conn)
         booking_id = conn.execute(
             "INSERT INTO bookings (code, showtime_id, session_token, customer_name,"
-            " customer_email, customer_phone, seats_total, food_total, total, status, created_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (code, showtime_id, token, name, email, phone, seats_total, food_total,
-             seats_total + food_total, "paid", now)).lastrowid
+            " customer_email, customer_phone, seats_total, status, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?)",
+            (code, showtime_id, token, name, email, phone, sum(seat_prices.values()),
+             "paid", now)).lastrowid
 
         try:
             conn.executemany(
@@ -454,12 +468,6 @@ def confirm(showtime_id: int, token: str, customer: dict, items: list[dict]) -> 
             # статися не мало б, але UNIQUE тут саме для цього.
             raise BookingError("seat_taken", "Одне з місць щойно викупили. Оберіть інше")
 
-        if food_rows:
-            conn.executemany(
-                "INSERT INTO booking_items (booking_id, item_id, seat_id, qty, price)"
-                " VALUES (?,?,?,?,?)",
-                [(booking_id, *row) for row in food_rows])
-
         conn.execute("DELETE FROM holds WHERE showtime_id = ? AND session_token = ?",
                      (showtime_id, token))
 
@@ -470,41 +478,68 @@ def confirm(showtime_id: int, token: str, customer: dict, items: list[dict]) -> 
     return ticket(code)
 
 
-def ticket(code: str) -> dict:
+# --------------------------------------------------------------------- квитки
+
+def _booking_row(code: str):
     booking = db.query_one(
-        "SELECT b.*, st.starts_at, st.format, st.language, m.title, m.genre, m.duration_min,"
-        "       m.age_rating, m.accent, h.name AS hall_name, h.kind AS hall_kind"
+        "SELECT b.*, st.starts_at, st.format, st.language, st.movie_id,"
+        "       m.title, m.original_title, m.genre, m.duration_min, m.age_rating,"
+        "       m.accent, m.accent_2,"
+        "       h.id AS hall_id, h.name AS hall_name, h.kind AS hall_kind, h.vip_only,"
+        "       h.food_service AS hall_food_service,"
+        "       c.id AS cinema_id, c.name AS cinema_name, c.address, c.city"
         " FROM bookings b"
         " JOIN showtimes st ON st.id = b.showtime_id"
         " JOIN movies m ON m.id = st.movie_id"
         " JOIN halls h ON h.id = st.hall_id"
+        " JOIN cinemas c ON c.id = h.cinema_id"
         " WHERE b.code = ?", (code,))
     if booking is None:
         raise BookingError("not_found", "Бронювання не знайдено")
+    return booking
 
+
+def _order_deadline(booking) -> datetime:
+    """Кухня приймає замовлення майже до кінця сеансу, але не після нього."""
+    starts = datetime.strptime(booking["starts_at"], "%Y-%m-%d %H:%M")
+    return starts + timedelta(minutes=booking["duration_min"] - ORDER_CLOSES_BEFORE_END)
+
+
+def _ticket_body(booking) -> dict:
     seats = [{
+        "id": row["id"],
         "label": f"{row['row_label']}{row['seat_no']}",
-        "row_label": row["row_label"],
-        "seat_no": row["seat_no"],
         "category": row["category"],
         "category_title": row["title"],
         "price": row["price"],
+        "food": bool(row["food_service"] or booking["hall_food_service"]),
+        "vip": bool(booking["vip_only"] or row["category"] in VIP_CATEGORIES),
     } for row in db.query(
-        "SELECT s.row_label, s.seat_no, s.category, c.title, bs.price"
+        "SELECT s.id, s.row_label, s.seat_no, s.category, c.title, c.food_service, bs.price"
         " FROM booking_seats bs JOIN seats s ON s.id = bs.seat_id"
         " JOIN seat_categories c ON c.code = s.category"
         " WHERE bs.booking_id = ? ORDER BY s.row_no, s.seat_no", (booking["id"],))]
 
     items = [{
+        "id": row["id"],
+        "item_id": row["item_id"],
         "name": row["name"],
+        "section": row["section"],
         "qty": row["qty"],
         "price": row["price"],
-        "seat": f"{row['row_label']}{row['seat_no']}" if row["row_label"] else None,
+        "seat_id": row["seat_id"],
+        "seat": f"{row['row_label']}{row['seat_no']}",
     } for row in db.query(
-        "SELECT mi.name, bi.qty, bi.price, s.row_label, s.seat_no"
+        "SELECT bi.id, bi.item_id, bi.qty, bi.price, bi.seat_id, mi.name, mi.section,"
+        "       s.row_label, s.seat_no"
         " FROM booking_items bi JOIN menu_items mi ON mi.id = bi.item_id"
-        " LEFT JOIN seats s ON s.id = bi.seat_id"
-        " WHERE bi.booking_id = ?", (booking["id"],))]
+        " JOIN seats s ON s.id = bi.seat_id"
+        " WHERE bi.booking_id = ? ORDER BY s.row_no, s.seat_no, mi.sort", (booking["id"],))]
+
+    food_total = sum(item["qty"] * item["price"] for item in items)
+    starts = datetime.strptime(booking["starts_at"], "%Y-%m-%d %H:%M")
+    ends = starts + timedelta(minutes=booking["duration_min"])
+    now = datetime.now()
 
     return {
         "code": booking["code"],
@@ -517,23 +552,119 @@ def ticket(code: str) -> dict:
         },
         "showtime": {
             "id": booking["showtime_id"],
+            "movie_id": booking["movie_id"],
             "starts_at": booking["starts_at"],
+            "ends_at": ends.strftime("%Y-%m-%d %H:%M"),
             "format": booking["format"],
             "language": booking["language"],
             "title": booking["title"],
+            "original_title": booking["original_title"],
             "genre": booking["genre"],
             "duration_min": booking["duration_min"],
             "age_rating": booking["age_rating"],
             "accent": booking["accent"],
+            "accent_2": booking["accent_2"],
+            "hall_id": booking["hall_id"],
             "hall_name": booking["hall_name"],
             "hall_kind": booking["hall_kind"],
+            "hall_food_service": bool(booking["hall_food_service"]),
+            "cinema_id": booking["cinema_id"],
+            "cinema_name": booking["cinema_name"],
+            "address": booking["address"],
+            "city": booking["city"],
         },
         "seats": seats,
         "items": items,
         "seats_total": booking["seats_total"],
-        "food_total": booking["food_total"],
-        "total": booking["total"],
+        "food_total": food_total,
+        "total": booking["seats_total"] + food_total,
+        "upcoming": ends > now,
+        "food_open": now <= _order_deadline(booking) and any(seat["food"] for seat in seats),
+        "order_until": _order_deadline(booking).strftime("%Y-%m-%d %H:%M"),
     }
+
+
+def ticket(code: str) -> dict:
+    return _ticket_body(_booking_row(code))
+
+
+def my_tickets(token: str) -> dict:
+    codes = [row["code"] for row in db.query(
+        "SELECT code FROM bookings WHERE session_token = ? ORDER BY id DESC", (token,))]
+    tickets = [ticket(code) for code in codes]
+    tickets.sort(key=lambda t: (not t["upcoming"], t["showtime"]["starts_at"]))
+    return {
+        "tickets": tickets,
+        "menu": menu_items(),
+        "server_time": db.now_ts(),
+        "local_time": _local_now(),
+    }
+
+
+# ------------------------------------------------------- замовлення до крісла
+
+def _check_food_allowed(seat: dict, item, vip_hall: bool) -> None:
+    if not seat["food"]:
+        raise BookingError(
+            "no_service",
+            f"До місця {seat['label']} не подають — обслуговують Комфорт, Love і VIP")
+    if item["vip_only"] and not (vip_hall or seat["vip"]):
+        raise BookingError("vip_only", f"«{item['name']}» подають лише на VIP і Love")
+
+
+def order_food(code: str, token: str, items: list[dict]) -> dict:
+    """Ставить кількість позицій меню до конкретних крісел квитка.
+
+    qty — абсолютне значення, а не приріст: нуль прибирає позицію. Так кнопки
+    «+/−» у «Моїх квитках» не розʼїжджаються з сервером, якщо клік загубився.
+    """
+    booking = _booking_row(code)
+    if booking["session_token"] != token:
+        raise BookingError("not_yours", "Цей квиток куплено в іншому браузері")
+    if datetime.now() > _order_deadline(booking):
+        raise BookingError("order_closed", "Кухня вже не приймає замовлення на цей сеанс")
+    if not isinstance(items, list) or not items:
+        raise BookingError("bad_item", "Порожнє замовлення")
+
+    body = _ticket_body(booking)
+    seats = {seat["id"]: seat for seat in body["seats"]}
+    vip_hall = bool(booking["vip_only"])
+
+    with db.write_tx() as conn:
+        for entry in items:
+            try:
+                item_id = int(entry.get("item_id"))
+                seat_id = int(entry.get("seat_id"))
+                qty = int(entry.get("qty"))
+            except (TypeError, ValueError):
+                raise BookingError("bad_item", "Некоректна позиція замовлення")
+            if not 0 <= qty <= 10:
+                raise BookingError("bad_item", "Кількість має бути від 0 до 10")
+
+            seat = seats.get(seat_id)
+            if seat is None:
+                raise BookingError("bad_item", "Це місце не з вашого квитка")
+
+            item = conn.execute(
+                "SELECT id, name, price, vip_only FROM menu_items WHERE id = ?",
+                (item_id,)).fetchone()
+            if item is None:
+                raise BookingError("bad_item", "Такої позиції меню немає")
+
+            if qty == 0:
+                conn.execute(
+                    "DELETE FROM booking_items WHERE booking_id = ? AND item_id = ? AND seat_id = ?",
+                    (booking["id"], item_id, seat_id))
+                continue
+
+            _check_food_allowed(seat, item, vip_hall)
+            conn.execute(
+                "INSERT INTO booking_items (booking_id, item_id, seat_id, qty, price, created_at)"
+                " VALUES (?,?,?,?,?,?)"
+                " ON CONFLICT(booking_id, item_id, seat_id) DO UPDATE SET qty = excluded.qty",
+                (booking["id"], item_id, seat_id, qty, item["price"], db.now_ts()))
+
+    return ticket(code)
 
 
 # ----------------------------------------------------------------------- демо
