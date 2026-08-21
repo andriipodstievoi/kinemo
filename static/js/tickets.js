@@ -30,7 +30,7 @@ function barcode(code) {
     let x = 0;
     for (let i = 0; i < 46; i += 1) {
         seed = (seed * 1103515245 + 12345) >>> 0;
-        const width = 1 + (seed >> 16) % 3;
+        const width = 1 + ((seed >>> 16) % 3);   // саме >>>: знаковий зсув давав би відʼємну ширину
         if (i % 2 === 0) bars.push(`<rect x="${x}" y="0" width="${width}" height="52" fill="#08080a"/>`);
         x += width + 1;
     }
