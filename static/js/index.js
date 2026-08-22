@@ -1,7 +1,7 @@
 // Афіша: сеанси обраного дня, згруповані за фільмом, кінотеатром і залом.
 
 import { api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, toast } from './common.js';
-import { mountChrome, poster, selectedCinema } from './layout.js';
+import { mountChrome, openTrailer, poster, selectedCinema } from './layout.js';
 
 const daysHost = qs('#days');
 const moviesHost = qs('#movies');
@@ -9,6 +9,8 @@ const heroNote = qs('#heroNote');
 
 const state = { movies: [], showtimes: [], cinemas: [], soon: [], promos: [], day: null, cinema: 0 };
 
+const reel = qs('#reel');
+const reelTrack = qs('#reelTrack');
 const strip = qs('#promoStrip');
 const soonSection = qs('#soonStrip');
 const soonRow = qs('#soonRow');
@@ -139,6 +141,7 @@ function renderDays() {
             onclick: () => {
                 state.day = key;
                 renderDays();
+                renderReel();
                 renderMovies();
             },
         }, [
@@ -160,6 +163,114 @@ function renderMovies() {
         .map((movie) => movieCard(movie, byMovie.get(movie.id)));
     moviesHost.replaceChildren(...cards);
 }
+
+/** Плитка стрічки: постер, а під курсором — дії та сеанси на сьогодні. */
+function reelTile(movie, shows) {
+    const manyCinemas = new Set(shows.map((show) => show.cinema_id)).size > 1;
+    return el('div', {
+        class: 'reel__tile',
+        style: movie.poster_url
+            ? `background-image:url("${movie.poster_url}")`
+            : `background-image:linear-gradient(158deg, ${movie.accent}, ${movie.accent_2})`,
+    }, [
+        movie.badge ? el('span', { class: 'reel__badge', text: movie.badge }) : null,
+        el('div', { class: 'reel__caption', text: movie.title }),
+        el('div', { class: 'reel__over' }, [
+            el('div', { class: 'reel__actions' }, [
+                el('a', { class: 'reel__action', href: `/movie?id=${movie.id}` }, [
+                    el('i', { text: 'i' }),
+                    el('span', { html: 'Детальніше<br>про фільм' }),
+                ]),
+                movie.trailer_url
+                    ? el('button', {
+                        class: 'reel__action', type: 'button',
+                        onclick: () => openTrailer(movie),
+                    }, [
+                        el('i', { text: '▶' }),
+                        el('span', { html: 'Дивитись<br>Трейлер' }),
+                    ])
+                    : null,
+            ]),
+            // Фільм може йти в обох кінотеатрах — тоді підпис «Кінемо Origo» над
+            // списком часів брехав би про половину сеансів.
+            el('div', {
+                class: 'reel__cinema',
+                text: new Set(shows.map((s) => s.cinema_id)).size > 1
+                    ? 'Обидва кінотеатри' : shows[0].cinema_name,
+            }),
+            el('div', { class: 'reel__day', text: dayLabel(parseLocal(shows[0].starts_at)) }),
+            el('div', { class: 'reel__label', text: 'Розклад сеансів' }),
+            el('div', { class: 'reel__times' }, shows.slice(0, 8).map((show) =>
+                el('a', {
+                    class: 'reel__time',
+                    href: `/hall?showtime=${show.id}`,
+                    title: `${show.cinema_name} · ${show.hall_name}`,
+                }, [
+                    clock(parseLocal(show.starts_at)),
+                    el('small', {
+                        text: manyCinemas
+                            ? show.cinema_name.replace('Кінемо ', '') : show.format,
+                    }),
+                ]))),
+            shows.length > 8
+                ? el('div', { class: 'reel__more', text: `ще ${shows.length - 8}` }) : null,
+        ]),
+    ]);
+}
+
+function renderReel() {
+    const today = state.showtimes.filter((show) => dayKey(show) === state.day);
+    if (!today.length) {
+        reel.hidden = true;
+        return;
+    }
+    const byMovie = groupBy(today, (show) => show.movie_id);
+    const tiles = state.movies
+        .filter((movie) => byMovie.has(movie.id))
+        .map((movie) => reelTile(movie, byMovie.get(movie.id)
+            .sort((a, b) => a.starts_at.localeCompare(b.starts_at))));
+
+    // Перша плитка — акція мережі, як банер у стрічці справжнього кінотеатру.
+    const featured = state.promos.find((promo) => promo.featured);
+    if (featured) {
+        tiles.unshift(el('a', {
+            class: 'reel__tile reel__tile--promo',
+            href: '/promos',
+            style: `--p1:${featured.accent}; --p2:${featured.accent_2}`,
+        }, [
+            featured.badge ? el('span', { class: 'reel__badge', text: featured.badge }) : null,
+            el('strong', { text: featured.title }),
+            el('span', { text: featured.subtitle }),
+            el('span', { class: 'btn btn--sm', style: 'margin-top:8px', text: 'Усі акції' }),
+        ]));
+    }
+
+    reel.hidden = false;
+    reelTrack.replaceChildren(...tiles);
+    updateReelNav();
+}
+
+/** Кому анімації заважають — тому прокручуємо миттєво. */
+const scrollMotion = () =>
+    (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+
+function scrollReel(direction) {
+    const tile = reelTrack.querySelector('.reel__tile');
+    const step = tile ? tile.getBoundingClientRect().width * 3 : reelTrack.clientWidth * 0.8;
+    reelTrack.scrollBy({ left: direction * step, behavior: scrollMotion() });
+}
+
+/** Стрілку, якою нікуди не поїхати, ховаємо — інакше вона обманює. */
+function updateReelNav() {
+    const max = reelTrack.scrollWidth - reelTrack.clientWidth - 4;
+    qs('#reelPrev').disabled = reelTrack.scrollLeft <= 4;
+    qs('#reelNext').disabled = reelTrack.scrollLeft >= max;
+}
+
+qs('#reelPrev').addEventListener('click', () => scrollReel(-1));
+qs('#reelNext').addEventListener('click', () => scrollReel(1));
+reelTrack.addEventListener('scroll', updateReelNav, { passive: true });
+window.addEventListener('resize', updateReelNav);
 
 /** Смуга з головною акцією вгорі — як банер на головній мережевого кінотеатру. */
 function renderPromoStrip() {
@@ -217,6 +328,7 @@ async function load() {
               + 'обирає, підсвічуються оранжевим у вас на очах, а ваш вибір тримається 10 хвилин.';
 
         renderPromoStrip();
+        renderReel();
         renderDays();
         renderMovies();
         renderSoon();

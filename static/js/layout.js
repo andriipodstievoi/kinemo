@@ -119,6 +119,61 @@ export function poster(movie, extraClass = '') {
 }
 
 
+
+/**
+ * Вікно з трейлером. Створюється один раз і перевикористовується.
+ *
+ * Зупинку відео робимо явно, а не в обробнику події close: у частині рушіїв
+ * dialog.close() її не надсилає, і трейлер продовжував грати за закритим
+ * вікном — чутно, але не видно.
+ */
+let trailerBox = null;
+
+function closeTrailer() {
+    if (!trailerBox) return;
+    trailerBox._frame.src = 'about:blank';
+    if (trailerBox.open) trailerBox.close();
+}
+
+export function openTrailer(movie) {
+    if (!movie.trailer_url) return;
+    if (!trailerBox) {
+        const frame = el('iframe', {
+            allow: 'accelerometer; encrypted-media; picture-in-picture; fullscreen',
+            allowfullscreen: true,
+            referrerpolicy: 'strict-origin-when-cross-origin',
+            title: 'Трейлер',
+        });
+        const caption = el('strong', {});
+        trailerBox = el('dialog', { id: 'trailerBox' }, [
+            frame,
+            el('div', { class: 'trailer__bar' }, [
+                caption,
+                el('button', {
+                    class: 'btn btn--sm', type: 'button', text: 'Закрити',
+                    onclick: closeTrailer,
+                }),
+            ]),
+        ]);
+        trailerBox.addEventListener('close', () => { frame.src = 'about:blank'; });
+        trailerBox.addEventListener('cancel', (event) => {   // Esc
+            event.preventDefault();
+            closeTrailer();
+        });
+        trailerBox.addEventListener('click', (event) => {    // клік по підкладці
+            if (event.target === trailerBox) closeTrailer();
+        });
+        trailerBox._frame = frame;
+        trailerBox._caption = caption;
+        document.body.appendChild(trailerBox);
+    }
+    trailerBox._caption.textContent = movie.title;
+    trailerBox._frame.title = `Трейлер: ${movie.title}`;
+    trailerBox._frame.src = `${movie.trailer_url}?autoplay=1&rel=0`;
+    trailerBox.showModal();
+}
+
+
 function footer() {
     return el('footer', { class: 'footer' }, [
         el('div', { class: 'footer__inner' }, [

@@ -114,3 +114,27 @@ def age_rating(payload: dict, default: str = "12+") -> str:
 def genres_of(payload: dict, limit: int = 2) -> str:
     names = [g["name"] for g in payload.get("genres", [])][:limit]
     return " · ".join(name.capitalize() for name in names) or "Кіно"
+
+
+def trailer_of(movie_id: int) -> str:
+    """Посилання на трейлер для вбудовування. Українська доріжка, якщо є.
+
+    Повертаємо саме youtube-nocookie: сторінка й так показує чуже відео, тож
+    хоча б без рекламних кук до натискання «грати».
+    """
+    for language in ("uk-UA", "en-US"):
+        try:
+            payload = call(f"/movie/{movie_id}/videos", language=language)
+        except urllib.error.HTTPError:
+            continue
+        videos = [v for v in payload.get("results", [])
+                  if v.get("site") == "YouTube" and v.get("key")]
+        if not videos:
+            continue
+        best = max(videos, key=lambda v: (
+            v.get("type") == "Trailer",
+            bool(v.get("official")),
+            v.get("size") or 0,
+        ))
+        return f"https://www.youtube-nocookie.com/embed/{best['key']}"
+    return ""

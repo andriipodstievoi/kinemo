@@ -687,6 +687,221 @@ dialog::backdrop { background: rgba(0, 0, 0, .68); backdrop-filter: blur(3px); }
 .hall-row__name small { display: block; font-weight: 400; color: var(--muted-2); font-size: .74rem; }
 
 
+
+/* ------------------------------------------- стрічка постерів на головній */
+
+.reel {
+    position: relative;
+    background: #050507;
+    border-bottom: 1px solid var(--line-soft);
+}
+
+.reel__track {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: none;
+    /* Плавність задають самі кнопки через scrollBy: у CSS вона зробила б
+       плавним будь-який рух стрічки, зокрема й програмний. */
+    /* Без scroll-snap: прилипання відкидало стрічку назад на початок, і
+       стрілки переставали працювати. Плитки й так стають рівно. */
+}
+.reel__track::-webkit-scrollbar { display: none; }
+
+.reel__tile {
+    position: relative;
+    flex: 0 0 clamp(190px, 17vw, 268px);
+    height: clamp(320px, 42vw, 500px);
+    overflow: hidden;
+    display: block;
+    background: #0c0c10 center / cover no-repeat;
+    border-right: 1px solid rgba(0, 0, 0, .55);
+}
+
+/* Назва завжди видима — поверх градієнта знизу. */
+.reel__caption {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 46px 16px 18px;
+    background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .88) 62%);
+    font-weight: 700;
+    font-size: .95rem;
+    line-height: 1.2;
+    text-align: center;
+    transition: opacity .18s;
+}
+.reel__badge {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    z-index: 2;
+    background: var(--accent);
+    color: #fff;
+    font-size: .64rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 5px;
+}
+
+/* Шар, що зʼявляється при наведенні: дії та сеанси на сьогодні. */
+.reel__over {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 9, 12, .93);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s;
+}
+.reel__tile:hover .reel__over,
+.reel__tile:focus-within .reel__over { opacity: 1; pointer-events: auto; }
+.reel__tile:hover .reel__caption,
+.reel__tile:focus-within .reel__caption { opacity: 0; }
+
+.reel__actions { display: flex; gap: 10px; align-self: stretch; justify-content: center; }
+.reel__action {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    background: none;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    font-size: .72rem;
+    line-height: 1.1;
+    text-align: left;
+    cursor: pointer;
+    padding: 0;
+}
+.reel__action i {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, .14);
+    display: grid;
+    place-items: center;
+    font-style: normal;
+    font-size: .82rem;
+    transition: background .15s;
+}
+.reel__action:hover i { background: var(--accent); }
+
+.reel__cinema { margin-top: 12px; font-weight: 700; font-size: .92rem; text-align: center; }
+.reel__day { color: var(--accent); font-size: .8rem; }
+.reel__label {
+    margin-top: 6px;
+    font-size: .74rem;
+    color: var(--muted);
+    letter-spacing: .04em;
+}
+
+.reel__times {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+    margin-top: 8px;
+    width: 100%;
+    overflow-y: auto;
+}
+.reel__time {
+    display: grid;
+    justify-items: center;
+    padding: 4px 2px;
+    border-radius: 6px;
+    color: var(--accent);
+    font-weight: 700;
+    font-size: .95rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+.reel__time:hover { background: rgba(224, 20, 44, .16); }
+.reel__time small { color: var(--muted-2); font-size: .6rem; font-weight: 500; letter-spacing: .04em; }
+.reel__more { margin-top: auto; font-size: .74rem; color: var(--muted); }
+
+/* Промо-плитка першою — так само, як банер мережі у відео. */
+.reel__tile--promo {
+    background: linear-gradient(158deg, var(--p1, var(--accent)) 0%, var(--p2, #16161c) 78%);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    padding: 26px 18px;
+    text-align: center;
+}
+.reel__tile--promo strong { font-size: 1.15rem; line-height: 1.15; }
+.reel__tile--promo span { font-size: .84rem; color: rgba(255, 255, 255, .85); }
+
+.reel__nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 0;
+    background: var(--accent);
+    color: #fff;
+    font-size: 1.9rem;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .5);
+    opacity: 0;
+    transition: opacity .18s, background .15s;
+}
+.reel:hover .reel__nav, .reel__nav:focus-visible { opacity: 1; }
+.reel__nav:hover { background: var(--accent-hot); }
+.reel__nav:disabled { opacity: 0 !important; pointer-events: none; }
+.reel__nav--prev { left: 18px; }
+.reel__nav--next { right: 18px; }
+
+@media (max-width: 760px) {
+    /* На дотику наведення немає, тож сеанси показуємо одразу — під постером.
+       Через це плитка більше не має фіксованої висоти: постер займає верх
+       (місце під нього резервує padding-top), а решта росте за вмістом. */
+    .reel__nav { display: none; }
+    .reel__tile {
+        flex-basis: 68vw;
+        height: auto;
+        padding-top: 102vw;              /* 68vw × 1.5 — постер 2:3 */
+        background-size: 100% auto;
+        background-position: top center;
+        background-color: #0c0c10;
+    }
+    .reel__over {
+        position: static;
+        opacity: 1;
+        pointer-events: auto;
+        background: rgba(9, 9, 12, .92);
+    }
+    .reel__caption { display: none; }
+    .reel__times { grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
+    .reel__tile--promo { padding-top: 26px; background-size: cover; }
+}
+
+/* ------------------------------------------------------------- трейлер */
+
+#trailerBox { padding: 0; border: 0; background: #000; max-width: min(960px, 94vw); width: 100%; }
+#trailerBox iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; }
+.trailer__bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border-top: 1px solid var(--line-soft);
+}
+.trailer__bar strong { margin-right: auto; font-size: .95rem; }
+
 /* --------------------------------------------------- смуга акції на головній */
 
 .promo-strip {

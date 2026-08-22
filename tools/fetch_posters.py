@@ -124,7 +124,8 @@ def _tmdb_auth():
     return None, None
 
 
-def find_tmdb(title: str, year: int, params: dict, headers: dict) -> str | None:
+def find_tmdb_movie(title: str, year: int, params: dict, headers: dict) -> dict | None:
+    """Повертає знайдений фільм цілком: звідти беремо і постер, і id."""
     query = urllib.parse.urlencode({
         **params, "query": title, "include_adult": "false", "language": "en-US",
     })
@@ -136,13 +137,12 @@ def find_tmdb(title: str, year: int, params: dict, headers: dict) -> str | None:
     results = [item for item in payload.get("results", []) if item.get("poster_path")]
     if not results:
         return None
-    best = max(results, key=lambda item: (
+    return max(results, key=lambda item: (
         _normalise(item.get("original_title")) == _normalise(title)
         or _normalise(item.get("title")) == _normalise(title),
         (item.get("release_date") or "")[:4] == str(year),
         item.get("popularity") or 0,
     ))
-    return TMDB_IMAGE + best["poster_path"]
 
 
 # ---------------------------------------------------------------------- робота
@@ -190,9 +190,13 @@ def sync(source: str = "auto", force: bool = False, quiet: bool = False) -> tupl
 
         title = movie["original_title"] or movie["title"]
         time.sleep(PAUSE)   # ввічливо до чужого API
+        match = None
         try:
-            url = (find_tmdb(title, movie["year"], params, headers) if source == "tmdb"
-                   else find_wikipedia(title, movie["year"]))
+            if source == "tmdb":
+                match = find_tmdb_movie(title, movie["year"], params, headers)
+                url = TMDB_IMAGE + match["poster_path"] if match else None
+            else:
+                url = find_wikipedia(title, movie["year"])
         except urllib.error.URLError as err:
             print(f"  ! мережа: {err.reason}")
             return found, skipped, missed
@@ -221,9 +225,17 @@ def sync(source: str = "auto", force: bool = False, quiet: bool = False) -> tupl
         # Імена файлів сталі, тож без мітки версії браузер тиждень показував би
         # старий постер після перезавантаження. Мітка — час зміни файлу.
         version = int(target.stat().st_mtime)
+        extra = {}
+        if match:
+            # Разом із постером забираємо id і трейлер — другого проходу не треба.
+            from tools import tmdb
+            extra = {"tmdb_id": match["id"], "trailer_url": tmdb.trailer_of(match["id"])}
         with db.write_tx() as conn:
             conn.execute("UPDATE movies SET poster_url = ? WHERE id = ?",
                          (f"/posters/{target.name}?v={version}", movie["id"]))
+            if extra:
+                conn.execute("UPDATE movies SET tmdb_id = ?, trailer_url = ? WHERE id = ?",
+                             (extra["tmdb_id"], extra["trailer_url"], movie["id"]))
         if not quiet:
             print(f"  + {title} ({movie['year']})")
         found += 1

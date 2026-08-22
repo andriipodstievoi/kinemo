@@ -85,6 +85,7 @@ def sync(limit: int) -> int:
             badge="Скоро",
             sort=100 + index,
             tmdb_id=item["id"],
+            trailer_url=tmdb.trailer_of(item["id"]),
         )
 
         with db.write_tx() as conn:
@@ -94,6 +95,7 @@ def sync(limit: int) -> int:
                     " genre=:genre, duration_min=:duration_min, age_rating=:age_rating,"
                     " country=:country, year=:year, synopsis=:synopsis,"
                     " poster_url=:poster_url, release_date=:release_date, accent=:accent,"
+                    " trailer_url=:trailer_url,"
                     " accent_2=:accent_2, status=:status, badge=:badge, sort=:sort"
                     " WHERE id=:id", {**values, "id": row["id"]})
                 keep.append(row["id"])
@@ -101,10 +103,10 @@ def sync(limit: int) -> int:
                 new_id = conn.execute(
                     "INSERT INTO movies (title, original_title, genre, duration_min,"
                     " age_rating, country, director, year, synopsis, poster_url,"
-                    " release_date, tmdb_id, accent, accent_2, status, badge, sort)"
+                    " release_date, tmdb_id, trailer_url, accent, accent_2, status, badge, sort)"
                     " VALUES (:title, :original_title, :genre, :duration_min, :age_rating,"
                     " :country, :director, :year, :synopsis, :poster_url, :release_date,"
-                    " :tmdb_id, :accent, :accent_2, :status, :badge, :sort)",
+                    " :tmdb_id, :trailer_url, :accent, :accent_2, :status, :badge, :sort)",
                     values).lastrowid
                 keep.append(new_id)
         print(f"  + {premiere}  {values['title']}")

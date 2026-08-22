@@ -1,7 +1,7 @@
 // Сторінка фільму: опис і всі його сеанси по днях.
 
 import { api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, toast } from './common.js';
-import { mountChrome, poster, selectedCinema } from './layout.js';
+import { mountChrome, openTrailer, poster, selectedCinema } from './layout.js';
 
 const movieId = Number(new URLSearchParams(location.search).get('id'));
 const host = qs('#movie');
@@ -82,7 +82,13 @@ function render() {
                     ? el('p', { class: 'movie__orig', text: movie.original_title }) : null,
             ]),
             el('div', { class: 'hero__aside' }, [
-                el('a', { class: 'btn btn--ghost btn--sm', href: '/', text: '← до афіші' }),
+                movie.trailer_url
+                    ? el('button', {
+                        class: 'btn btn--primary', type: 'button',
+                        onclick: () => openTrailer(movie),
+                    }, ['▶ Дивитись трейлер'])
+                    : null,
+                el('a', { class: 'btn btn--ghost', href: '/', text: '← до афіші' }),
             ]),
         ]),
         el('article', { class: 'movie movie--detail' }, [
