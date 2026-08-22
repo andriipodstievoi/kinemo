@@ -147,6 +147,37 @@ function updateNav() {
     qs('#reelNext').disabled = reelTrack.scrollLeft >= max;
 }
 
+/**
+ * Прокрутка колесом: вертикальний рух колеса везе стрічку вбік.
+ *
+ * Колесо перехоплюємо лише тоді, коли стрічці справді є куди їхати — інакше
+ * на краю сторінка переставала б скролитися до підвалу. Плавність тут не
+ * потрібна: подій від колеса багато, і анімація за ними не встигає.
+ */
+const WHEEL_STEP = { 0: 1, 1: 18, 2: 320 };   // px, рядки, сторінки
+
+reelTrack.addEventListener('wheel', (event) => {
+    if (event.ctrlKey) return;                             // масштабування — не наше
+    if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;   // трекпад уже везе вбік
+
+    // Список сеансів на плитці має власну прокрутку — не відбираємо в нього колесо.
+    const inner = event.target.closest('.reel__times');
+    if (inner && inner.scrollHeight > inner.clientHeight
+        && ((event.deltaY < 0 && inner.scrollTop > 0)
+            || (event.deltaY > 0 && inner.scrollTop < inner.scrollHeight - inner.clientHeight))) {
+        return;
+    }
+
+    const delta = event.deltaY * (WHEEL_STEP[event.deltaMode] || 1);
+    const max = reelTrack.scrollWidth - reelTrack.clientWidth;
+    const room = delta < 0 ? reelTrack.scrollLeft : max - reelTrack.scrollLeft;
+    if (room <= 0) return;                                 // край — далі скролить сторінка
+
+    event.preventDefault();
+    reelTrack.scrollLeft += delta;
+    updateNav();
+}, { passive: false });
+
 qs('#reelPrev').addEventListener('click', () => scrollReel(-1));
 qs('#reelNext').addEventListener('click', () => scrollReel(1));
 reelTrack.addEventListener('scroll', updateNav, { passive: true });
