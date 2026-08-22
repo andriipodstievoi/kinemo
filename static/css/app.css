@@ -1091,21 +1091,22 @@ dialog::backdrop { background: rgba(0, 0, 0, .68); backdrop-filter: blur(3px); }
 
 .promo__art {
     position: relative;
-    padding: 22px;
-    min-height: 148px;
+    padding: 16px 18px 20px;
+    min-height: 168px;
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
     gap: 6px;
     background:
         radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, .22), transparent 60%),
         linear-gradient(152deg, var(--p1) 0%, var(--p2) 82%);
 }
-.promo--featured .promo__art { min-height: 220px; }
+.promo--featured .promo__art { min-height: 240px; padding: 22px 26px 26px; }
+
+/* Бейдж у потоці, а не поверх: абсолютний налазив на заголовок, щойно той
+   переносився на другий рядок. margin-bottom:auto притискає текст донизу. */
 .promo__badge {
-    position: absolute;
-    top: 14px;
-    left: 14px;
+    align-self: flex-start;
+    margin-bottom: auto;
     background: rgba(0, 0, 0, .4);
     border: 1px solid rgba(255, 255, 255, .22);
     border-radius: 5px;
@@ -1114,25 +1115,27 @@ dialog::backdrop { background: rgba(0, 0, 0, .68); backdrop-filter: blur(3px); }
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: .05em;
+    white-space: nowrap;
 }
 /* Малюнок акції: біле по градієнту, тому працює на будь-якому кольорі. */
 .promo__figure {
     position: absolute;
-    right: 14px;
-    bottom: 10px;
-    width: 46%;
-    max-width: 190px;
+    right: 12px;
+    bottom: 12px;
+    width: 38%;
+    max-width: 150px;
     height: auto;
     color: rgba(255, 255, 255, .92);
-    opacity: .5;
+    opacity: .45;
     pointer-events: none;
 }
 .promo__figure .fill { fill: currentColor; stroke: none; }
 .promo__figure .soft { opacity: .45; }
-.promo--featured .promo__figure { width: 40%; right: 26px; bottom: 22px; opacity: .55; }
+.promo--featured .promo__figure { width: 34%; max-width: 200px; right: 26px; bottom: 24px; opacity: .5; }
 
-.promo__title, .promo__subtitle { position: relative; z-index: 1; max-width: 62%; }
-.promo--featured .promo__title, .promo--featured .promo__subtitle { max-width: 58%; }
+/* Текст лишає малюнку правий край і ніколи на нього не заходить. */
+.promo__title, .promo__subtitle { position: relative; z-index: 1; max-width: 58%; }
+.promo--featured .promo__title, .promo--featured .promo__subtitle { max-width: 60%; }
 
 .promo__title { font-size: 1.3rem; text-shadow: 0 2px 16px rgba(0, 0, 0, .5); }
 .promo--featured .promo__title { font-size: 1.75rem; }
