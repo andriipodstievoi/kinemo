@@ -107,7 +107,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self._base_headers("application/json; charset=utf-8", len(body), "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
+
+    def _write_body(self, body: bytes) -> None:
+        """HEAD отримує ті самі заголовки, але без тіла — так вимагає HTTP."""
+        if not getattr(self, "_head_only", False):
+            self.wfile.write(body)
 
     def send_error_json(self, code: str, message: str, status: int = 400, extra=None) -> None:
         payload = {"error": code, "message": message}
@@ -154,6 +159,15 @@ class Handler(BaseHTTPRequestHandler):
                                  404 if err.code == "not_found" else 400, err.extra)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def do_HEAD(self):
+        # HEAD — це GET без тіла. Раніше BaseHTTPRequestHandler відповідав на
+        # нього 501, і будь-який монітор доступності вважав би сервіс мертвим.
+        self._head_only = True
+        try:
+            self.do_GET()
+        finally:
+            self._head_only = False
 
     def do_POST(self):
         path = urlparse(self.path).path
@@ -265,6 +279,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def stream(self, showtime_id: int):
         booking.stats(showtime_id)  # 404, якщо сеансу немає
+        if getattr(self, "_head_only", False):
+            # Тримати нескінченний потік у відповідь на HEAD немає сенсу.
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
         topic = showtime_topic(showtime_id)
         channel = bus.subscribe(topic)
         self.send_response(200)
@@ -312,7 +333,7 @@ class Handler(BaseHTTPRequestHandler):
         self._base_headers(CONTENT_TYPES.get(suffix, "application/octet-stream"),
                            len(body), cache)
         self.end_headers()
-        self.wfile.write(body)
+        self._write_body(body)
 
 
 def _sweeper(stop: threading.Event) -> None:
