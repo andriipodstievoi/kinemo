@@ -244,8 +244,6 @@ const DICT = {
         'тримають {n}': 'держат {n}',
         'вільно {n}': 'свободно {n}',
         'дивляться {n}': 'смотрят {n}',
-        'Викупили: {bought} · тримають: {held} · {seats} на {shows}':
-            'Выкупили: {bought} · держат: {held} · {seats} на {shows}',
         'Ряд {row}, місце {seat}': 'Ряд {row}, место {seat}',
         'на {n}': 'на {n}',
         'Місця утримуються за вами · {n}': 'Места удерживаются за вами · {n}',
@@ -372,6 +370,11 @@ const DICT = {
             'Один напиток на билет, в день сеанса.',
 
         'Постер фільму «{title}»': 'Постер фильма «{title}»',
+        'Вільних місць більше немає: спрацювало {ran} з {asked}.': 'Свободных мест больше нет: сработало {ran} из {asked}.',
+        'Це може зайняти кілька секунд…': 'Это может занять несколько секунд…',
+
+        'Викупили: {bought} · тримають: {held} · місць: {seats} · сеансів: {shows}':
+            'Выкупили: {bought} · держат: {held} · мест: {seats} · сеансов: {shows}',
         'год': 'ч',
         'хв': 'мин',
         'Сьогодні': 'Сегодня',
@@ -572,8 +575,6 @@ const DICT = {
         'тримають {n}': '{n} on hold',
         'вільно {n}': '{n} free',
         'дивляться {n}': '{n} watching',
-        'Викупили: {bought} · тримають: {held} · {seats} на {shows}':
-            'Bought: {bought} · holding: {held} · {seats} across {shows}',
         'Ряд {row}, місце {seat}': 'Row {row}, seat {seat}',
         'на {n}': 'for {n}',
         'Місця утримуються за вами · {n}': 'Seats held for you · {n}',
@@ -700,6 +701,11 @@ const DICT = {
             'One drink per ticket, on the day of the screening.',
 
         'Постер фільму «{title}»': 'Poster for {title}',
+        'Вільних місць більше немає: спрацювало {ran} з {asked}.': 'No free seats left: {ran} of {asked} bots ran.',
+        'Це може зайняти кілька секунд…': 'This may take a few seconds…',
+
+        'Викупили: {bought} · тримають: {held} · місць: {seats} · сеансів: {shows}':
+            'Bought: {bought} · holding: {held} · seats: {seats} · screenings: {shows}',
         'год': 'h',
         'хв': 'min',
         'Сьогодні': 'Today',
@@ -900,8 +906,6 @@ const DICT = {
         'тримають {n}': 'aizturētas {n}',
         'вільно {n}': 'brīvas {n}',
         'дивляться {n}': 'skatās {n}',
-        'Викупили: {bought} · тримають: {held} · {seats} на {shows}':
-            'Nopirkuši: {bought} · tur: {held} · {seats} {shows}',
         'Ряд {row}, місце {seat}': '{row} rinda, {seat} vieta',
         'на {n}': '{n} personām',
         'Місця утримуються за вами · {n}': 'Vietas rezervētas jums · {n}',
@@ -1026,6 +1030,11 @@ const DICT = {
             'Viens dzēriens uz biļeti, seansa dienā.',
 
         'Постер фільму «{title}»': 'Filmas «{title}» plakāts',
+        'Вільних місць більше немає: спрацювало {ran} з {asked}.': 'Brīvu vietu vairs nav: nostrādāja {ran} no {asked}.',
+        'Це може зайняти кілька секунд…': 'Tas var aizņemt dažas sekundes…',
+
+        'Викупили: {bought} · тримають: {held} · місць: {seats} · сеансів: {shows}':
+            'Nopirkuši: {bought} · tur: {held} · vietas: {seats} · seansi: {shows}',
         'год': 'st',
         'хв': 'min',
         'Сьогодні': 'Šodien',

@@ -788,16 +788,26 @@ def simulate_buyers(count: int, cinema_id: int | None = None) -> dict:
     if cinema_id:
         sql += " AND h.cinema_id = ?"
         params.append(cinema_id)
-    sql += " ORDER BY st.starts_at LIMIT 40"
+    # Малий запуск має тіснитися на найближчих сеансах — так демо наочніше.
+    # Великий бере ширший діапазон, інакше пул сеансів стає вузьким місцем.
+    sql += " ORDER BY st.starts_at LIMIT ?"
+    params.append(max(40, count // 4))
     showtimes = [row["id"] for row in db.query(sql, tuple(params))]
     if not showtimes:
         raise BookingError("no_showtimes", "Немає майбутніх сеансів для симуляції")
 
     bought = held = seats_taken = 0
     touched: set[int] = set()
+    ran = 0
+    # Сеанси, де вільних місць уже немає, відкидаємо — інакше на великій
+    # кількості ботів більшість спроб витрачалася б на переповнені зали.
+    available = list(showtimes)
 
     for _ in range(count):
-        showtime_id = secrets.choice(showtimes)
+        if not available:
+            break
+        ran += 1
+        showtime_id = secrets.choice(available)
         token = "bot:" + secrets.token_hex(8)
         wanted = 1 + secrets.randbelow(3)
 
@@ -809,6 +819,7 @@ def simulate_buyers(count: int, cinema_id: int | None = None) -> dict:
             " ORDER BY RANDOM() LIMIT ?",
             (showtime_id, showtime_id, showtime_id, wanted))]
         if not free:
+            available.remove(showtime_id)
             continue
 
         result = hold_seats(showtime_id, free, token)
@@ -826,7 +837,8 @@ def simulate_buyers(count: int, cinema_id: int | None = None) -> dict:
             held += 1
 
     return {"bought": bought, "held": held, "seats": seats_taken,
-            "showtimes": len(touched)}
+            "showtimes": len(touched), "requested": count, "ran": ran,
+            "sold_out": not available}
 
 
 def stats(showtime_id: int) -> dict:

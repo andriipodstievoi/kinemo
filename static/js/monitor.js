@@ -66,26 +66,35 @@ async function load() {
 
 const botButton = qs('#botRun');
 const botCount = qs('#botCount');
+const note = qs('#botNote');
 
 botButton.addEventListener('click', async () => {
     // Не count: так зветься імпортована функція множини — і локальна змінна
     // з тим самим іменем її перекривала.
-    const bots = Math.max(1, Math.min(25, Number(botCount.value) || 5));
+    const bots = Math.max(1, Math.round(Number(botCount.value) || 5));
     botCount.value = bots;
     botButton.disabled = true;
     const label = botButton.textContent;
     botButton.textContent = t('Купують…');
+    // Сотня ботів — це сотня транзакцій; хай видно, що процес іде.
+    note.textContent = bots > 40 ? t('Це може зайняти кілька секунд…') : '';
     try {
         const result = await post('/api/demo/bots', {
             count: bots,
             cinema: state.cinema || undefined,
         });
-        toast(t('Викупили: {bought} · тримають: {held} · {seats} на {shows}', {
+        // Без «на {n} сеансах»: відмінок довелося б підбирати чотирма мовами.
+        toast(t('Викупили: {bought} · тримають: {held} · місць: {seats} · сеансів: {shows}', {
             bought: result.bought,
             held: result.held,
-            seats: count('seats', result.seats),
-            shows: count('shows', result.showtimes),
+            seats: result.seats,
+            shows: result.showtimes,
         }), 'ok', 6000);
+        // Ботів могло бути більше, ніж вільних місць — про це варто сказати.
+        note.textContent = result.sold_out
+            ? t('Вільних місць більше немає: спрацювало {ran} з {asked}.',
+                { ran: result.ran, asked: result.requested })
+            : '';
         await load();
     } catch (error) {
         toast(errorText(error), 'error');

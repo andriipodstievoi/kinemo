@@ -179,11 +179,12 @@ CINEMAS = [
     dict(name="Кінемо Origo", city="Рига", address="Satekles iela 2b, Rīga, LV-1050",
          transit="Центральний вокзал — 2 хвилини пішки",
          tagline="Флагман мережі: IMAX Laser, класичний зал і VIP Lounge під одним дахом",
-         lat=56.9484, lon=24.1207),
+         # Координати — з геокодера OpenStreetMap, див. tools/geocode.py.
+         lat=56.947428, lon=24.122049),
     dict(name="Кінемо Alfa", city="Рига", address="Brīvības gatve 372, Rīga, LV-1006",
          transit="ТРЦ Alfa — тролейбус 11, 18, автобус 1, 14",
          tagline="Сімейний кінотеатр на Brīvības: великий класичний зал і зал LUX",
-         lat=57.0043, lon=24.1699),
+         lat=56.982654, lon=24.203565),
 ]
 
 

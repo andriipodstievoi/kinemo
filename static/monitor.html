@@ -27,9 +27,10 @@
         </div>
         <label class="sim-bar__count" for="botCount">
             <span class="tiny muted" data-i18n>Ботів</span>
-            <input type="number" id="botCount" value="5" min="1" max="25" inputmode="numeric">
+            <input type="number" id="botCount" value="5" min="1" step="1" inputmode="numeric">
         </label>
         <button class="btn btn--primary" id="botRun" type="button" data-i18n>Запустити симуляцію</button>
+        <div class="sim-bar__note tiny muted" id="botNote"></div>
     </div>
     <div class="monitor-grid" id="grid">
         <p class="muted" data-i18n>Завантажую…</p>

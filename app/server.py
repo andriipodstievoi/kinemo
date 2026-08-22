@@ -234,8 +234,11 @@ class Handler(BaseHTTPRequestHandler):
             except (TypeError, ValueError):
                 raise booking.BookingError("bad_payload", "Некоректна кількість")
             cinema = payload.get("cinema")
+            # Стелі немає: скільки ботів попросили, стільки й запускаємо.
+            # Природна межа — вільні місця, і симуляція сама спиняється,
+            # коли їх не лишилося.
             return self.send_json(booking.simulate_buyers(
-                max(1, min(count, 25)),
+                max(1, count),
                 int(cinema) if cinema else None))
 
         match = re.fullmatch(r"/api/showtimes/(\d+)/(hold|release|extend|confirm|rival)", path)
