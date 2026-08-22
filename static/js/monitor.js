@@ -1,6 +1,6 @@
 // Монітор: живий зріз по найближчих сеансах — продано, тримають, вільно.
 
-import { api, el, qs, clock, dayLabel, parseLocal, money } from './common.js';
+import { api, post, el, qs, clock, dayLabel, parseLocal, money, count, t, errorText, toast } from './common.js';
 import { mountChrome, selectedCinema } from './layout.js';
 
 const grid = qs('#grid');
@@ -30,15 +30,15 @@ function card(show) {
             el('span', { class: 'pill pill--accent', text: show.format }),
         ]),
         el('div', { class: 'tiny muted', style: 'margin-top:-6px' }, [
-            `${show.cinema_name} · ${show.hall_name} · ${dayLabel(starts)}, ${clock(starts)}`
-            + ` · від ${money(Math.round(show.base_price * 0.75 / 50) * 50)}`,
+            `${show.cinema_name} · ${t(show.hall_name)} · ${dayLabel(starts)}, ${clock(starts)}`
+            + ` · ` + t('від {price}', { price: money(Math.round(show.base_price * 0.75 / 50) * 50) }),
         ]),
         gauge(show),
         el('div', { class: 'legend', style: 'border:0;padding:0;margin:0' }, [
-            el('span', {}, [el('i', { style: 'background:var(--seat-sold)' }), `продано ${show.seats_sold}`]),
-            el('span', {}, [el('i', { style: 'background:var(--seat-held)' }), `тримають ${show.seats_held}`]),
-            el('span', {}, [el('i', { style: 'background:var(--seat-standard)' }), `вільно ${free}`]),
-            eyes ? el('span', {}, [el('i', { style: 'background:var(--accent)' }), `дивляться ${eyes}`]) : null,
+            el('span', {}, [el('i', { style: 'background:var(--seat-sold)' }), t('продано {n}', { n: show.seats_sold })]),
+            el('span', {}, [el('i', { style: 'background:var(--seat-held)' }), t('тримають {n}', { n: show.seats_held })]),
+            el('span', {}, [el('i', { style: 'background:var(--seat-standard)' }), t('вільно {n}', { n: free })]),
+            eyes ? el('span', {}, [el('i', { style: 'background:var(--accent)' }), t('дивляться {n}', { n: eyes })]) : null,
         ]),
     ]);
 }
@@ -58,11 +58,42 @@ async function load() {
 
         grid.replaceChildren(...(soon.length
             ? soon.map(card)
-            : [el('p', { class: 'muted', text: 'Сеансів немає.' })]));
+            : [el('p', { class: 'muted', text: t('Сеансів немає.') })]));
     } catch {
-        grid.replaceChildren(el('p', { class: 'muted', text: 'Сервер не відповідає.' }));
+        grid.replaceChildren(el('p', { class: 'muted', text: t('Сервер не відповідає.') }));
     }
 }
+
+const botButton = qs('#botRun');
+const botCount = qs('#botCount');
+
+botButton.addEventListener('click', async () => {
+    // Не count: так зветься імпортована функція множини — і локальна змінна
+    // з тим самим іменем її перекривала.
+    const bots = Math.max(1, Math.min(25, Number(botCount.value) || 5));
+    botCount.value = bots;
+    botButton.disabled = true;
+    const label = botButton.textContent;
+    botButton.textContent = t('Купують…');
+    try {
+        const result = await post('/api/demo/bots', {
+            count: bots,
+            cinema: state.cinema || undefined,
+        });
+        toast(t('Викупили: {bought} · тримають: {held} · {seats} на {shows}', {
+            bought: result.bought,
+            held: result.held,
+            seats: count('seats', result.seats),
+            shows: count('shows', result.showtimes),
+        }), 'ok', 6000);
+        await load();
+    } catch (error) {
+        toast(errorText(error), 'error');
+    } finally {
+        botButton.disabled = false;
+        botButton.textContent = label;
+    }
+});
 
 async function start() {
     state.cinema = selectedCinema();

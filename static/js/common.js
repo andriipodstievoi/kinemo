@@ -1,7 +1,12 @@
 // Спільні дрібниці: запити, тости, формати дат і сум.
 
+import * as i18n from './i18n.js';
+
 export async function api(path, options = {}) {
-    const response = await fetch(path, {
+    // Мова їде з кожним запитом: назви фільмів приходять із бази вже потрібною.
+    const url = new URL(path, location.origin);
+    if (!url.searchParams.has('lang')) url.searchParams.set('lang', i18n.lang());
+    const response = await fetch(url.pathname + url.search, {
         credentials: 'same-origin',
         headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
         ...options,
@@ -49,12 +54,12 @@ export function toast(message, kind = 'info', ttl = 4200) {
 }
 
 // ------------------------------------------------------------------ формати
+//
+// Назви місяців і формат сум чотирма мовами дає Intl — див. i18n.js.
 
-const MONTHS = ['січ', 'лют', 'бер', 'кві', 'тра', 'чер', 'лип', 'сер', 'вер', 'жов', 'лис', 'гру'];
-const MONTHS_FULL = ['січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
-    'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня'];
-const WEEKDAYS = ['неділя', 'понеділок', 'вівторок', 'середа', 'четвер', "п'ятниця", 'субота'];
-const WEEKDAYS_SHORT = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'];
+export {
+    t, count, errorText, formatMoney as money, lang, LANGS, setLang, applyStatic,
+} from './i18n.js';
 
 /** 'YYYY-MM-DD HH:MM' — локальний час сеансу, без зсувів. */
 export function parseLocal(value) {
@@ -75,34 +80,21 @@ export const clock = (date) =>
 export function dayLabel(date, today = new Date()) {
     const same = (a, b) => a.toDateString() === b.toDateString();
     const tomorrow = new Date(today.getTime() + 86400000);
-    if (same(date, today)) return 'Сьогодні';
-    if (same(date, tomorrow)) return 'Завтра';
-    return `${WEEKDAYS_SHORT[date.getDay()]}, ${date.getDate()} ${MONTHS[date.getMonth()]}`;
+    if (same(date, today)) return i18n.t('Сьогодні');
+    if (same(date, tomorrow)) return i18n.t('Завтра');
+    return i18n.formatDayShort(date);
 }
 
-export const fullDate = (date) =>
-    `${WEEKDAYS[date.getDay()]}, ${date.getDate()} ${MONTHS_FULL[date.getMonth()]}`;
+export const fullDate = (date) => i18n.formatDayFull(date);
+export const dayMonth = (date) => i18n.formatDayMonth(date);
 
-/** Ціни живуть у євроцентах: 950 -> "9,50 €". */
-export const money = (cents) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
-
-/** Українська множина: 1 сеанс, 2 сеанси, 5 сеансів. */
-export function plural(count, one, few, many) {
-    const mod100 = count % 100;
-    const mod10 = count % 10;
-    if (mod100 >= 11 && mod100 <= 14) return `${count} ${many}`;
-    if (mod10 === 1) return `${count} ${one}`;
-    if (mod10 >= 2 && mod10 <= 4) return `${count} ${few}`;
-    return `${count} ${many}`;
-}
-
-export const showsWord = (n) => plural(n, 'сеанс', 'сеанси', 'сеансів');
-export const seatsWord = (n) => plural(n, 'місце', 'місця', 'місць');
+export const showsWord = (n) => i18n.count('shows', n);
+export const seatsWord = (n) => i18n.count('seats', n);
 
 export function minutes(total) {
     const h = Math.floor(total / 60);
     const m = total % 60;
-    return h ? `${h} год ${m} хв` : `${m} хв`;
+    return h ? `${h} ${i18n.t('год')} ${m} ${i18n.t('хв')}` : `${m} ${i18n.t('хв')}`;
 }
 
 export function countdown(ms) {

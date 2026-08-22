@@ -4,7 +4,8 @@
 // загубився в дорозі, наступний усе одно приводить сервер і кнопки до згоди.
 
 import {
-    api, post, el, qs, toast, money, minutes, clock, fullDate, parseLocal, plural,
+    api, post, el, qs, toast, money, minutes, clock, fullDate, parseLocal,
+    count, t, errorText,
 } from './common.js';
 import { mountChrome, poster } from './layout.js';
 
@@ -15,6 +16,7 @@ const highlight = (new URLSearchParams(location.search).get('code') || '').toUpp
 const state = { tickets: [], menu: [] };
 const targetSeat = new Map();   // code -> seat_id, куди нести замовлення
 
+// Ключі розділів приходять із бази англійською — назви показуємо свої.
 const SECTIONS = {
     snacks: 'Снеки',
     drinks: 'Напої',
@@ -35,7 +37,7 @@ function barcode(code) {
         x += width + 1;
     }
     return `<svg class="barcode" viewBox="0 0 ${x} 52" width="150" height="46" role="img"
-                 aria-label="Код бронювання ${code}">${bars.join('')}</svg>`;
+                 aria-label="${t('Код бронювання')} ${code}">${bars.join('')}</svg>`;
 }
 
 function fact(label, value) {
@@ -70,7 +72,7 @@ async function setQty(ticket, itemId, seatId, qty) {
         });
         replaceTicket(fresh);
     } catch (error) {
-        toast(error.message, 'error');
+        toast(errorText(error), 'error');
         if (error.code === 'order_closed') reload();
     }
 }
@@ -79,12 +81,12 @@ function orderLines(ticket) {
     if (!ticket.items.length) return null;
     return el('div', { class: 'order-lines' }, ticket.items.map((line) =>
         el('div', { class: 'order-line' }, [
-            el('span', { class: 'order-line__name', text: `${line.name} × ${line.qty}` }),
-            el('span', { class: 'pill', text: `до ${line.seat}` }),
+            el('span', { class: 'order-line__name', text: `${t(line.name)} × ${line.qty}` }),
+            el('span', { class: 'pill', text: t('до {seat}', { seat: line.seat }) }),
             el('span', { class: 'mono', text: money(line.price * line.qty) }),
             el('button', {
                 class: 'chosen__drop', type: 'button', text: '✕',
-                title: 'Прибрати з замовлення',
+                title: t('Прибрати з замовлення'),
                 onclick: () => setQty(ticket, line.item_id, line.seat_id, 0),
             }),
         ])));
@@ -100,31 +102,31 @@ function menuBlock(ticket) {
 
     return el('div', { class: 'menu-grid' }, [...sections.entries()].map(([section, items]) =>
         el('div', { class: 'menu-section' }, [
-            el('h4', { text: SECTIONS[section] || section }),
+            el('h4', { text: t(SECTIONS[section] || section) }),
             ...items.map((item) => {
                 const allowed = !item.vip_only || seat.vip || ticket.showtime.hall_food_service;
                 const qty = qtyOf(ticket, item.id, seat.id);
                 return el('div', { class: `menu-item ${allowed ? '' : 'menu-item--off'}` }, [
                     el('div', { class: 'menu-item__body' }, [
                         el('div', { class: 'menu-item__name' }, [
-                            item.name,
+                            t(item.name),
                             item.vip_only
                                 ? el('span', { class: 'pill pill--gold', text: 'VIP', style: 'margin-left:6px' })
                                 : null,
                         ]),
-                        item.note ? el('div', { class: 'menu-item__note', text: item.note }) : null,
+                        item.note ? el('div', { class: 'menu-item__note', text: t(item.note) }) : null,
                     ]),
                     el('span', { class: 'menu-item__price mono', text: money(item.price) }),
                     el('div', { class: 'stepper' }, [
                         el('button', {
                             type: 'button', text: '−', disabled: !qty,
-                            'aria-label': `Прибрати ${item.name}`,
+                            'aria-label': t('Прибрати {name}', { name: item.name }),
                             onclick: () => setQty(ticket, item.id, seat.id, qty - 1),
                         }),
                         el('span', { class: 'mono', text: String(qty) }),
                         el('button', {
                             type: 'button', text: '+', disabled: !allowed || qty >= 10,
-                            'aria-label': `Додати ${item.name}`,
+                            'aria-label': t('Додати {name}', { name: item.name }),
                             onclick: () => setQty(ticket, item.id, seat.id, qty + 1),
                         }),
                     ]),
@@ -139,8 +141,8 @@ function orderSection(ticket) {
     if (!seats.length) {
         return el('div', { class: 'ticket__order' }, [
             el('div', { class: 'order-note order-note--off' }, [
-                'Обслуговування до крісла працює для категорій Комфорт, Love і VIP. '
-                + 'На цьому квитку таких місць немає — снеки можна взяти в барі кінотеатру.',
+                t('Обслуговування до крісла працює для категорій Комфорт, Love і VIP. '
+                  + 'На цьому квитку таких місць немає — снеки можна взяти в барі кінотеатру.'),
             ]),
         ]);
     }
@@ -148,9 +150,9 @@ function orderSection(ticket) {
     if (!ticket.food_open) {
         return el('div', { class: 'ticket__order' }, [
             el('div', { class: 'order-note order-note--off' }, [
-                ticket.upcoming
+                t(ticket.upcoming
                     ? 'Кухня вже не приймає замовлення на цей сеанс.'
-                    : 'Сеанс завершився — замовлення закрите.',
+                    : 'Сеанс завершився — замовлення закрите.'),
             ]),
             orderLines(ticket),
         ]);
@@ -162,13 +164,14 @@ function orderSection(ticket) {
     return el('div', { class: 'ticket__order' }, [
         el('div', { class: 'order-note' }, [
             ticket.showtime.hall_food_service
-                ? `${ticket.showtime.hall_name}: офіціант приносить замовлення просто до крісла `
-                  + `протягом сеансу. Кухня приймає замовлення до ${until}.`
-                : `Ваші місця з обслуговуванням: ${seats.map((s) => s.label).join(', ')}. `
-                  + `Замовлення приймаємо до ${until}.`,
+                ? t('{hall}: офіціант приносить замовлення просто до крісла протягом сеансу. '
+                    + 'Кухня приймає замовлення до {until}.',
+                    { hall: t(ticket.showtime.hall_name), until })
+                : t('Ваші місця з обслуговуванням: {seats}. Замовлення приймаємо до {until}.',
+                    { seats: seats.map((s) => s.label).join(', '), until }),
         ]),
         el('div', { class: 'order-bar' }, [
-            el('label', { for: `seat-${ticket.code}`, text: 'Нести до місця' }),
+            el('label', { for: `seat-${ticket.code}`, text: t('Нести до місця') }),
             seats.length > 1
                 ? el('select', {
                     id: `seat-${ticket.code}`,
@@ -179,12 +182,12 @@ function orderSection(ticket) {
                     },
                 }, seats.map((s) => el('option', {
                     value: String(s.id),
-                    text: `${s.label} · ${s.category_title}`,
+                    text: `${s.label} · ${t(s.category_title)}`,
                     selected: s.id === seat.id,
                 })))
-                : el('span', { class: 'pill pill--gold', text: `${seat.label} · ${seat.category_title}` }),
+                : el('span', { class: 'pill pill--gold', text: `${seat.label} · ${t(seat.category_title)}` }),
             el('span', { class: 'tiny muted', style: 'margin-left:auto' },
-                [`Позиції з позначкою VIP подають лише на VIP і Love`]),
+                [t('Позиції з позначкою VIP подають лише на VIP і Love')]),
         ]),
         orderLines(ticket),
         menuBlock(ticket),
@@ -214,7 +217,7 @@ function ticketCard(ticket) {
                     poster_url: show.poster_url,
                     accent: show.accent,
                     accent_2: show.accent_2,
-                    badge: ticket.upcoming ? '' : 'минулий',
+                    badge: ticket.upcoming ? '' : t('минулий'),
                 }, 'poster--sm'),
             ]),
             el('div', { style: 'min-width:0' }, [
@@ -222,39 +225,39 @@ function ticketCard(ticket) {
                     el('h2', { text: show.title }),
                     el('span', { class: 'pill', text: show.age_rating }),
                     ticket.upcoming
-                        ? el('span', { class: 'pill pill--live', text: 'дійсний' })
-                        : el('span', { class: 'pill', text: 'сеанс минув' }),
+                        ? el('span', { class: 'pill pill--live', text: t('дійсний') })
+                        : el('span', { class: 'pill', text: t('сеанс минув') }),
                 ]),
                 el('div', { class: 'ticket__meta' }, [
                     el('span', { class: 'pill pill--accent', text: show.format }),
                     el('span', { class: 'pill', text: minutes(show.duration_min) }),
-                    el('span', { class: 'pill', text: show.language }),
+                    el('span', { class: 'pill', text: t(show.language) }),
                 ]),
                 el('div', { class: 'ticket__facts' }, [
-                    fact('Коли', `${fullDate(starts)}, ${clock(starts)}`),
-                    fact('Де', `${show.cinema_name} · ${show.hall_name}`),
+                    fact(t('Коли'), `${fullDate(starts)}, ${clock(starts)}`),
+                    fact(t('Де'), `${show.cinema_name} · ${t(show.hall_name)}`),
                     el('div', { class: 'ticket__fact' }, [
-                        el('span', { text: 'Місця' }),
+                        el('span', { text: t('Місця') }),
                         el('div', { class: 'ticket__seats' }, ticket.seats.map((seat) =>
                             el('span', {
                                 class: `ticket__seat ${seat.vip ? 'ticket__seat--vip' : ''}`,
-                                title: seat.category_title,
+                                title: t(seat.category_title),
                                 text: seat.label,
                             }))),
                     ]),
-                    fact('На кого', ticket.customer.name),
+                    fact(t('На кого'), ticket.customer.name),
                 ]),
                 el('div', { class: 'totals' }, [
                     el('div', { class: 'totals__row' }, [
-                        el('span', { text: `Місця (${ticket.seats.length})` }),
+                        el('span', { text: t('Місця ({n})', { n: ticket.seats.length }) }),
                         el('span', { class: 'mono', text: money(ticket.seats_total) }),
                     ]),
                     ticket.food_total ? el('div', { class: 'totals__row' }, [
-                        el('span', { text: 'Меню до крісла' }),
+                        el('span', { text: t('Меню до крісла') }),
                         el('span', { class: 'mono', text: money(ticket.food_total) }),
                     ]) : null,
                     el('div', { class: 'totals__row totals__row--grand' }, [
-                        el('span', { text: 'Разом' }),
+                        el('span', { text: t('Разом') }),
                         el('span', { class: 'mono', text: money(ticket.total) }),
                     ]),
                 ]),
@@ -287,22 +290,22 @@ function renderStats() {
     const active = state.tickets.filter((t) => t.upcoming).length;
     const spend = state.tickets.reduce((sum, t) => sum + t.total, 0);
     statsHost.replaceChildren(
-        el('span', { class: 'pill pill--live', text: plural(active, 'активний', 'активні', 'активних') }),
-        el('span', { class: 'pill', text: plural(state.tickets.length, 'квиток', 'квитки', 'квитків') }),
-        el('span', { class: 'pill pill--gold mono', text: `на ${money(spend)}` }),
+        el('span', { class: 'pill pill--live', text: count('active', active) }),
+        el('span', { class: 'pill', text: count('tickets', state.tickets.length) }),
+        el('span', { class: 'pill pill--gold mono', text: t('на {sum}', { sum: money(spend) }) }),
     );
 }
 
 function render() {
     if (!state.tickets.length) {
         host.replaceChildren(el('div', { class: 'card', style: 'text-align:center;padding:34px' }, [
-            el('h2', { text: 'Квитків поки немає' }),
+            el('h2', { text: t('Квитків поки немає') }),
             el('p', { class: 'muted', style: 'margin:8px auto 16px;max-width:52ch' }, [
-                'Куплені квитки зберігаються за цим браузером. Оберіть сеанс в афіші, '
-                + 'візьміть місце категорії Комфорт, Love або VIP — і зможете замовити '
-                + 'їжу просто до крісла.',
+                t('Куплені квитки зберігаються за цим браузером. Оберіть сеанс в афіші, '
+                  + 'візьміть місце категорії Комфорт, Love або VIP — і зможете замовити '
+                  + 'їжу просто до крісла.'),
             ]),
-            el('a', { class: 'btn btn--primary', href: '/', text: 'До афіші' }),
+            el('a', { class: 'btn btn--primary', href: '/', text: t('До афіші') }),
         ]));
         statsHost.replaceChildren();
         return;
@@ -324,8 +327,8 @@ async function reload() {
         state.menu = data.menu;
         render();
     } catch (error) {
-        host.replaceChildren(el('p', { class: 'muted', text: 'Не вдалося завантажити квитки.' }));
-        toast(error.message, 'error');
+        host.replaceChildren(el('p', { class: 'muted', text: t('Не вдалося завантажити квитки.') }));
+        toast(errorText(error), 'error');
     }
 }
 

@@ -2,7 +2,7 @@
 
 import {
     api, post, el, svgEl, qs, toast, money, minutes, clock, fullDate,
-    parseLocal, parseUtc, countdown, serverClock,
+    parseLocal, parseUtc, countdown, serverClock, t, count, errorText,
 } from './common.js';
 import { mountChrome } from './layout.js';
 
@@ -98,10 +98,10 @@ function drawScreen(hall, bounds) {
 
 function seatTitle(seat, categories) {
     const category = categories.find((c) => c.code === seat.category);
-    const parts = [`Ряд ${seat.row_label}, місце ${seat.seat_no}`,
-        category ? category.title : seat.category, money(seat.price)];
-    if (seat.capacity > 1) parts.push(`на ${seat.capacity}`);
-    if (seat.food) parts.push('меню до крісла');
+    const parts = [t('Ряд {row}, місце {seat}', { row: seat.row_label, seat: seat.seat_no }),
+        category ? t(category.title) : seat.category, money(seat.price)];
+    if (seat.capacity > 1) parts.push(t('на {n}', { n: seat.capacity }));
+    if (seat.food) parts.push(t('меню до крісла'));
     return parts.join(' · ');
 }
 
@@ -170,7 +170,7 @@ function buildMap() {
     ].join(' '));
 
     const screen = drawScreen(hall, bounds);
-    screen[screen.length - 1].textContent = `екран · ${app.map.showtime.format}`;
+    screen[screen.length - 1].textContent = `${t('екран')} · ${app.map.showtime.format}`;
     dom.svg.append(...screen, ...drawRowLabels(seats));
 
     app.seats.clear();
@@ -189,13 +189,13 @@ function drawLegend() {
         .filter((c) => present.has(c.code))
         .map((c) => el('span', { title: c.note }, [
             el('i', { style: `background:${CATEGORY_COLORS[c.code] || 'var(--seat-standard)'}` }),
-            `${c.title} · ${money(Math.round(app.map.showtime.base_price * c.multiplier / 50) * 50)}`,
+            `${t(c.title)} · ${money(Math.round(app.map.showtime.base_price * c.multiplier / 50) * 50)}`,
         ]));
     dom.legend.replaceChildren(
         ...chips,
-        el('span', {}, [el('i', { style: 'background:var(--accent)' }), 'ваш вибір']),
-        el('span', {}, [el('i', { style: 'background:var(--seat-held)' }), 'хтось обирає']),
-        el('span', {}, [el('i', { style: 'background:var(--seat-sold)' }), 'продано']),
+        el('span', {}, [el('i', { style: 'background:var(--accent)' }), t('ваш вибір')]),
+        el('span', {}, [el('i', { style: 'background:var(--seat-held)' }), t('хтось обирає')]),
+        el('span', {}, [el('i', { style: 'background:var(--seat-sold)' }), t('продано')]),
     );
 }
 
@@ -222,8 +222,11 @@ function setPending(seatId, on) {
 function refreshStats() {
     const counts = { free: 0, held: 0, sold: 0, mine: 0 };
     for (const { data } of app.seats.values()) counts[data.state] += 1;
-    dom.hallStats.textContent =
-        `вільно ${counts.free} · тримають ${counts.held} · продано ${counts.sold}`;
+    dom.hallStats.textContent = [
+        t('вільно {n}', { n: counts.free }),
+        t('тримають {n}', { n: counts.held }),
+        t('продано {n}', { n: counts.sold }),
+    ].join(' · ');
 }
 
 // ---------------------------------------------------------------- таймер
@@ -249,12 +252,13 @@ function renderTimer() {
             ]),
             el('div', {
                 class: 'timer__label',
-                text: warn ? 'Час майже вийшов — місця повернуться в зал'
-                    : `Місця утримуються за вами · ${app.selection.seats.length} шт.`,
+                text: warn ? t('Час майже вийшов — місця повернуться в зал')
+                    : t('Місця утримуються за вами · {n}',
+                        { n: count('seats', app.selection.seats.length) }),
             }),
         ]),
         warn ? el('button', {
-            class: 'btn btn--sm', type: 'button', text: '+10 хв', onclick: extendHold,
+            class: 'btn btn--sm', type: 'button', text: t('+10 хв'), onclick: extendHold,
         }) : null,
     ]));
 }
@@ -265,7 +269,7 @@ function startTimer() {
         if (!app.selection.seats.length) return;
         const deadline = parseUtc(app.selection.expires_at);
         if (deadline && deadline.getTime() - srvClock.now() <= 0) {
-            toast('Час утримання вийшов — місця повернулися в зал', 'warn');
+            toast(t('Час утримання вийшов — місця повернулися в зал'), 'warn');
             applySelection({ seats: [], expires_at: null, total: 0 });
             reload();
             return;
@@ -277,9 +281,9 @@ function startTimer() {
 async function extendHold() {
     try {
         applySelection(await post(`/api/showtimes/${showtimeId}/extend`));
-        toast('Утримання продовжено ще на 10 хвилин', 'ok');
+        toast(t('Утримання продовжено ще на 10 хвилин'), 'ok');
     } catch (error) {
-        toast(error.message, 'error');
+        toast(errorText(error), 'error');
         reload();
     }
 }
@@ -299,7 +303,7 @@ function renderChosen() {
     if (!app.selection.seats.length) {
         dom.chosen.replaceChildren(el('div', {
             class: 'empty-hint',
-            text: 'Клікніть по вільному кріслу на схемі — воно одразу закріпиться за вами.',
+            text: t('Клікніть по вільному кріслу на схемі — воно одразу закріпиться за вами.'),
         }));
         return;
     }
@@ -309,11 +313,12 @@ function renderChosen() {
             el('span', { class: 'chosen__seat', text: seat.label }),
             el('span', {
                 class: 'chosen__cat',
-                text: (category ? category.title : seat.category) + (seat.food ? ' · меню' : ''),
+                text: (category ? t(category.title) : seat.category)
+                    + (seat.food ? ` · ${t('меню')}` : ''),
             }),
             el('span', { class: 'chosen__price mono', text: money(seat.price) }),
             el('button', {
-                class: 'chosen__drop', type: 'button', title: 'Прибрати', text: '✕',
+                class: 'chosen__drop', type: 'button', title: t('Прибрати'), text: '✕',
                 onclick: () => releaseSeat(seat.id),
             }),
         ]);
@@ -323,11 +328,11 @@ function renderChosen() {
 function renderTotals() {
     dom.totals.replaceChildren(
         el('div', { class: 'totals__row' }, [
-            el('span', { text: `Місця (${app.selection.seats.length})` }),
+            el('span', { text: t('Місця ({n})', { n: app.selection.seats.length }) }),
             el('span', { class: 'mono', text: money(app.selection.total) }),
         ]),
         el('div', { class: 'totals__row totals__row--grand' }, [
-            el('span', { text: 'До сплати' }),
+            el('span', { text: t('До сплати') }),
             el('span', { class: 'mono', text: money(app.selection.total) }),
         ]),
     );
@@ -358,14 +363,14 @@ async function holdSeat(seatId) {
                 limit: 'За раз можна взяти не більше 8 місць',
                 unknown: 'Такого місця в залі немає',
             };
-            toast(messages[rejection.reason] || 'Місце недоступне', 'warn');
+            toast(t(messages[rejection.reason] || 'Місце недоступне'), 'warn');
             setSeatState(rejection.seat, rejection.reason === 'sold' ? 'sold' : 'held');
         }
         for (const id of result.held) setSeatState(id, 'mine');
         applySelection(result.selection, ticket);
         refreshStats();
     } catch (error) {
-        toast(error.message, 'error');
+        toast(errorText(error), 'error');
         if (error.code === 'started') reload();
     } finally {
         setPending(seatId, false);
@@ -382,7 +387,7 @@ async function releaseSeat(seatId) {
         applySelection(result.selection, ticket);
         refreshStats();
     } catch (error) {
-        toast(error.message, 'error');
+        toast(errorText(error), 'error');
     } finally {
         setPending(seatId, false);
     }
@@ -393,11 +398,11 @@ function onSeatActivate(node) {
     const entry = app.seats.get(seatId);
     if (!entry || app.pending.has(seatId)) return;
     if (entry.data.state === 'sold') {
-        toast('Це місце вже викупили', 'warn');
+        toast(t('Це місце вже викупили'), 'warn');
         return;
     }
     if (entry.data.state === 'held') {
-        toast('Місце саме тримає інший відвідувач — воно звільниться, якщо він не встигне', 'warn');
+        toast(t('Місце саме тримає інший відвідувач — воно звільниться, якщо він не встигне'), 'warn');
         return;
     }
     if (entry.data.state === 'mine') releaseSeat(seatId);
@@ -426,7 +431,7 @@ function connectStream() {
 
     stream.onopen = () => {
         dom.live.className = 'pill pill--live';
-        dom.live.replaceChildren(el('span', { class: 'dot dot--pulse' }), document.createTextNode('наживо'));
+        dom.live.replaceChildren(el('span', { class: 'dot dot--pulse' }), document.createTextNode(t('наживо')));
         if (app.everConnected) reload();   // могли пропустити зміни, поки не було звʼязку
         app.everConnected = true;
     };
@@ -434,7 +439,7 @@ function connectStream() {
     stream.onerror = () => {
         dom.live.className = 'pill pill--warn';
         dom.live.replaceChildren(
-            el('span', { class: 'dot' }), document.createTextNode('перепідключення…'));
+            el('span', { class: 'dot' }), document.createTextNode(t('перепідключення…')));
     };
 
     stream.onmessage = (event) => {
@@ -481,7 +486,7 @@ dom.payBtn.addEventListener('click', () => {
     const show = app.map.showtime;
     dom.checkoutSummary.textContent =
         `${show.title} · ${clock(parseLocal(show.starts_at))} · ${app.map.cinema.name}, `
-        + `${app.map.hall.name} · місця ${app.selection.seats.map((s) => s.label).join(', ')} · `
+        + `${t(app.map.hall.name)} · ${app.selection.seats.map((s) => s.label).join(', ')} · `
         + `${money(app.selection.total)}`;
     dom.checkout.showModal();
 });
@@ -492,7 +497,7 @@ dom.checkoutForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const data = new FormData(dom.checkoutForm);
     dom.confirmBtn.disabled = true;
-    dom.confirmBtn.textContent = 'Підтверджую…';
+    dom.confirmBtn.textContent = t('Підтверджую…');
     try {
         const ticket = await post(`/api/showtimes/${showtimeId}/confirm`, {
             customer: {
@@ -508,7 +513,7 @@ dom.checkoutForm.addEventListener('submit', async (event) => {
         if (error.code === 'hold_expired' || error.code === 'seat_taken') reload();
     } finally {
         dom.confirmBtn.disabled = false;
-        dom.confirmBtn.textContent = 'Підтвердити бронювання';
+        dom.confirmBtn.textContent = t('Підтвердити бронювання');
     }
 });
 
@@ -516,11 +521,11 @@ dom.rivalBtn.addEventListener('click', async () => {
     dom.rivalBtn.disabled = true;
     try {
         const result = await post(`/api/showtimes/${showtimeId}/rival`, { count: 1 });
-        toast(result.held.length
+        toast(t(result.held.length
             ? 'Інший відвідувач щойно зайняв місце на 90 секунд — знайдіть оранжеве крісло'
-            : 'Вільних місць не лишилося', result.held.length ? 'info' : 'warn');
+            : 'Вільних місць не лишилося'), result.held.length ? 'info' : 'warn');
     } catch (error) {
-        toast(error.message, 'error');
+        toast(errorText(error), 'error');
     } finally {
         setTimeout(() => { dom.rivalBtn.disabled = false; }, 1200);
     }
@@ -533,16 +538,16 @@ function renderHead() {
     const starts = parseLocal(showtime.starts_at);
     document.title = `${showtime.title} · ${clock(starts)} — Кінемо`;
     dom.title.textContent = showtime.title;
-    dom.hallName.textContent = `${cinema.name} · ${hall.name}`;
+    dom.hallName.textContent = `${cinema.name} · ${t(hall.name)}`;
     dom.back.href = `/movie?id=${showtime.movie_id}`;
-    dom.back.textContent = '← інші сеанси';
+    dom.back.textContent = t('← інші сеанси');
     dom.head.replaceChildren(...[
         el('span', { class: 'pill pill--accent', text: `${fullDate(starts)}, ${clock(starts)}` }),
         el('span', { class: 'pill', text: showtime.format }),
         el('span', { class: 'pill', text: minutes(showtime.duration_min) }),
         el('span', { class: 'pill', text: showtime.age_rating }),
-        el('span', { class: 'pill', text: showtime.language }),
-        hall.food_service ? el('span', { class: 'pill pill--gold', text: 'меню до крісла' }) : null,
+        el('span', { class: 'pill', text: t(showtime.language) }),
+        hall.food_service ? el('span', { class: 'pill pill--gold', text: t('меню до крісла') }) : null,
     ].filter(Boolean));
 }
 
@@ -563,7 +568,7 @@ async function reload() {
 async function start() {
     await mountChrome({ active: 'afisha' });
     if (!showtimeId) {
-        toast('Сеанс не вказано', 'error');
+        toast(t('Сеанс не вказано'), 'error');
         return;
     }
     try {
@@ -571,8 +576,8 @@ async function start() {
         connectStream();
         startTimer();
     } catch (error) {
-        toast(error.message || 'Не вдалося відкрити зал', 'error', 8000);
-        dom.hallName.textContent = 'Сеанс не знайдено';
+        toast(errorText(error) || t('Не вдалося відкрити зал'), 'error', 8000);
+        dom.hallName.textContent = t('Сеанс не знайдено');
     }
 }
 

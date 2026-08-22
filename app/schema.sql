@@ -163,3 +163,13 @@ CREATE TABLE IF NOT EXISTS promos (
     featured  INTEGER NOT NULL DEFAULT 0,   -- показувати смугою вгорі головної
     sort      INTEGER NOT NULL DEFAULT 0
 );
+
+-- Назви й описи фільмів іншими мовами. Джерело — TMDB, тому це не переклад
+-- нашого тексту, а офіційні локалізовані назви прокату.
+CREATE TABLE IF NOT EXISTS movie_i18n (
+    movie_id INTEGER NOT NULL REFERENCES movies(id) ON DELETE CASCADE,
+    lang     TEXT    NOT NULL,
+    title    TEXT    NOT NULL DEFAULT '',
+    synopsis TEXT    NOT NULL DEFAULT '',
+    PRIMARY KEY (movie_id, lang)
+);

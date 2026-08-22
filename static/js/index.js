@@ -1,7 +1,7 @@
 // Головна — сам слайдер і нічого більше. Решта живе на своїх сторінках:
 // розклад, прем'єри, акції, кінотеатри.
 
-import { api, el, qs, clock, dayLabel, parseLocal, toast } from './common.js';
+import { api, el, qs, clock, dayLabel, parseLocal, showsWord, t, errorText, toast } from './common.js';
 import { mountChrome, openTrailer, selectedCinema } from './layout.js';
 
 const reel = qs('#reel');
@@ -29,13 +29,13 @@ function reelTile(movie, shows) {
             ? `background-image:url("${movie.poster_url}")`
             : `background-image:linear-gradient(158deg, ${movie.accent}, ${movie.accent_2})`,
     }, [
-        movie.badge ? el('span', { class: 'reel__badge', text: movie.badge }) : null,
+        movie.badge ? el('span', { class: 'reel__badge', text: t(movie.badge) }) : null,
         el('div', { class: 'reel__caption', text: movie.title }),
         el('div', { class: 'reel__over' }, [
             el('div', { class: 'reel__actions' }, [
                 el('a', { class: 'reel__action', href: `/movie?id=${movie.id}` }, [
                     el('i', { text: 'i' }),
-                    el('span', { html: 'Детальніше<br>про фільм' }),
+                    el('span', { html: t('Детальніше<br>про фільм') }),
                 ]),
                 movie.trailer_url
                     ? el('button', {
@@ -43,7 +43,7 @@ function reelTile(movie, shows) {
                         onclick: () => openTrailer(movie),
                     }, [
                         el('i', { text: '▶' }),
-                        el('span', { html: 'Дивитись<br>Трейлер' }),
+                        el('span', { html: t('Дивитись<br>Трейлер') }),
                     ])
                     : null,
             ]),
@@ -51,15 +51,15 @@ function reelTile(movie, shows) {
             // списком часів брехав би про половину сеансів.
             el('div', {
                 class: 'reel__cinema',
-                text: manyCinemas ? 'Обидва кінотеатри' : shows[0].cinema_name,
+                text: manyCinemas ? t('Обидва кінотеатри') : shows[0].cinema_name,
             }),
             el('div', { class: 'reel__day', text: dayLabel(parseLocal(shows[0].starts_at)) }),
-            el('div', { class: 'reel__label', text: 'Розклад сеансів' }),
+            el('div', { class: 'reel__label', text: t('Розклад сеансів') }),
             el('div', { class: 'reel__times' }, shows.slice(0, 8).map((show) =>
                 el('a', {
                     class: 'reel__time',
                     href: `/hall?showtime=${show.id}`,
-                    title: `${show.cinema_name} · ${show.hall_name}`,
+                    title: `${show.cinema_name} · ${t(show.hall_name)}`,
                 }, [
                     clock(parseLocal(show.starts_at)),
                     el('small', {
@@ -68,7 +68,7 @@ function reelTile(movie, shows) {
                     }),
                 ]))),
             shows.length > 8
-                ? el('div', { class: 'reel__more', text: `ще ${shows.length - 8}` }) : null,
+                ? el('div', { class: 'reel__more', text: t('ще {n}', { n: shows.length - 8 }) }) : null,
         ]),
     ]);
 }
@@ -79,10 +79,10 @@ function promoTile(promo) {
         href: '/promos',
         style: `--p1:${promo.accent}; --p2:${promo.accent_2}`,
     }, [
-        promo.badge ? el('span', { class: 'reel__badge', text: promo.badge }) : null,
-        el('strong', { text: promo.title }),
-        el('span', { text: promo.subtitle }),
-        el('span', { class: 'btn btn--sm', style: 'margin-top:8px', text: 'Усі акції' }),
+        promo.badge ? el('span', { class: 'reel__badge', text: t(promo.badge) }) : null,
+        el('strong', { text: t(promo.title) }),
+        el('span', { text: t(promo.subtitle) }),
+        el('span', { class: 'btn btn--sm', style: 'margin-top:8px', text: t('Усі акції') }),
     ]);
 }
 
@@ -93,9 +93,9 @@ function scheduleTile(count) {
         href: '/schedule',
         style: '--p1:#2f2f3a; --p2:#0c0c10',
     }, [
-        el('strong', { text: 'Повний розклад' }),
-        el('span', { text: `${count} сеансів на найближчі дні` }),
-        el('span', { class: 'btn btn--sm', style: 'margin-top:8px', text: 'Дивитись розклад' }),
+        el('strong', { text: t('Повний розклад') }),
+        el('span', { text: t('{n} на найближчі дні', { n: showsWord(count) }) }),
+        el('span', { class: 'btn btn--sm', style: 'margin-top:8px', text: t('Дивитись розклад') }),
     ]);
 }
 
@@ -200,8 +200,8 @@ async function load() {
     } catch (error) {
         reel.hidden = true;
         empty.hidden = false;
-        empty.textContent = 'Не вдалося завантажити афішу.';
-        toast(error.message, 'error');
+        empty.textContent = t('Не вдалося завантажити афішу.');
+        toast(errorText(error), 'error');
     }
 }
 

@@ -113,16 +113,45 @@ def halls_of(cinema_id: int) -> list[dict]:
         " FROM halls h WHERE h.cinema_id = ? ORDER BY h.id", (cinema_id,))]
 
 
+LANGS = ("uk", "ru", "en", "lv")
+
+
+def _titles(lang: str | None) -> dict[int, dict]:
+    """Назви й описи фільмів обраною мовою. Українська — це вже база."""
+    if not lang or lang == "uk" or lang not in LANGS:
+        return {}
+    return {row["movie_id"]: row for row in db.query(
+        "SELECT movie_id, title, synopsis FROM movie_i18n WHERE lang = ?", (lang,))}
+
+
+def _localise(items: list[dict], lang: str | None, key: str = "id") -> list[dict]:
+    table = _titles(lang)
+    if not table:
+        return items
+    for item in items:
+        row = table.get(item.get(key))
+        if not row:
+            continue
+        if row["title"]:
+            item["title"] = row["title"]
+        elif lang == "en" and item.get("original_title"):
+            # TMDB не дублює англійську назву в перекладах — вона й є оригінальною.
+            item["title"] = item["original_title"]
+        if row["synopsis"]:
+            item["synopsis"] = row["synopsis"]
+    return items
+
+
 def movies() -> list[dict]:
     return [dict(row) for row in db.query(
         "SELECT * FROM movies WHERE status = 'now' ORDER BY sort, id")]
 
 
-def soon() -> list[dict]:
+def soon(lang: str | None = None) -> list[dict]:
     """Прем'єри, яких ще немає в розкладі."""
-    return [dict(row) for row in db.query(
+    return _localise([dict(row) for row in db.query(
         "SELECT * FROM movies WHERE status = 'soon' AND release_date >= ?"
-        " ORDER BY release_date, sort", (date.today().isoformat(),))]
+        " ORDER BY release_date, sort", (date.today().isoformat(),))], lang)
 
 
 def list_upcoming_ids() -> list[int]:
@@ -142,7 +171,7 @@ def promo(slug: str) -> dict:
     return dict(row)
 
 
-def afisha(cinema_id: int | None = None) -> dict:
+def afisha(cinema_id: int | None = None, lang: str | None = None) -> dict:
     params: list = [db.now_ts(), _local_now()]
     sql = SHOWTIME_COLUMNS + " WHERE st.starts_at >= ?"
     if cinema_id:
@@ -154,15 +183,17 @@ def afisha(cinema_id: int | None = None) -> dict:
     shown = {show["movie_id"] for show in shows}
     return {
         "cinemas": cinemas(),
-        "movies": [movie for movie in movies() if movie["id"] in shown],
+        "movies": _localise(
+            [movie for movie in movies() if movie["id"] in shown], lang),
         "showtimes": shows,
         "categories": categories(),
-        "soon": soon()[:6],
+        "soon": _localise(soon()[:6], lang),
         "promos": promos(),
     }
 
 
-def movie_page(movie_id: int, cinema_id: int | None = None) -> dict:
+def movie_page(movie_id: int, cinema_id: int | None = None,
+               lang: str | None = None) -> dict:
     movie = db.query_one("SELECT * FROM movies WHERE id = ?", (movie_id,))
     if movie is None:
         raise BookingError("not_found", "Такого фільму немає в афіші")
@@ -173,7 +204,7 @@ def movie_page(movie_id: int, cinema_id: int | None = None) -> dict:
         params.append(cinema_id)
     sql += " ORDER BY st.starts_at"
     return {
-        "movie": dict(movie),
+        "movie": _localise([dict(movie)], lang)[0],
         "showtimes": [dict(row) for row in db.query(sql, tuple(params))],
         "cinemas": cinemas(),
     }
@@ -198,6 +229,16 @@ def _showtime_row(showtime_id: int):
     return row
 
 
+def _one_title(movie_id: int, fallback: str, lang: str | None,
+               original: str = "") -> str:
+    row = _titles(lang).get(movie_id)
+    if row and row["title"]:
+        return row["title"]
+    if row and lang == "en" and original:
+        return original
+    return fallback
+
+
 def categories() -> list[dict]:
     return [dict(row) for row in db.query(
         "SELECT code, title, multiplier, capacity, food_service, note FROM seat_categories")]
@@ -208,7 +249,7 @@ def menu_items() -> list[dict]:
         "SELECT id, name, section, price, vip_only, note FROM menu_items ORDER BY sort, id")]
 
 
-def seat_map(showtime_id: int, token: str) -> dict:
+def seat_map(showtime_id: int, token: str, lang: str | None = None) -> dict:
     show = _showtime_row(showtime_id)
     now = db.now_ts()
 
@@ -260,7 +301,8 @@ def seat_map(showtime_id: int, token: str) -> dict:
             "language": show["language"],
             "base_price": show["base_price"],
             "movie_id": show["movie_id"],
-            "title": show["title"],
+            "title": _one_title(show["movie_id"], show["title"], lang,
+                                show["original_title"]),
             "original_title": show["original_title"],
             "genre": show["genre"],
             "duration_min": show["duration_min"],
@@ -531,7 +573,7 @@ def _order_deadline(booking) -> datetime:
     return starts + timedelta(minutes=booking["duration_min"] - ORDER_CLOSES_BEFORE_END)
 
 
-def _ticket_body(booking) -> dict:
+def _ticket_body(booking, lang: str | None = None) -> dict:
     seats = [{
         "id": row["id"],
         "label": f"{row['row_label']}{row['seat_no']}",
@@ -583,7 +625,8 @@ def _ticket_body(booking) -> dict:
             "ends_at": ends.strftime("%Y-%m-%d %H:%M"),
             "format": booking["format"],
             "language": booking["language"],
-            "title": booking["title"],
+            "title": _one_title(booking["movie_id"], booking["title"], lang,
+                                booking["original_title"]),
             "original_title": booking["original_title"],
             "genre": booking["genre"],
             "duration_min": booking["duration_min"],
@@ -612,14 +655,14 @@ def _ticket_body(booking) -> dict:
     }
 
 
-def ticket(code: str) -> dict:
-    return _ticket_body(_booking_row(code))
+def ticket(code: str, lang: str | None = None) -> dict:
+    return _ticket_body(_booking_row(code), lang)
 
 
-def my_tickets(token: str) -> dict:
+def my_tickets(token: str, lang: str | None = None) -> dict:
     codes = [row["code"] for row in db.query(
         "SELECT code FROM bookings WHERE session_token = ? ORDER BY id DESC", (token,))]
-    tickets = [ticket(code) for code in codes]
+    tickets = [ticket(code, lang) for code in codes]
     tickets.sort(key=lambda t: (not t["upcoming"], t["showtime"]["starts_at"]))
     return {
         "tickets": tickets,
@@ -640,7 +683,8 @@ def _check_food_allowed(seat: dict, item, vip_hall: bool) -> None:
         raise BookingError("vip_only", f"«{item['name']}» подають лише на VIP і Love")
 
 
-def order_food(code: str, token: str, items: list[dict]) -> dict:
+def order_food(code: str, token: str, items: list[dict],
+               lang: str | None = None) -> dict:
     """Ставить кількість позицій меню до конкретних крісел квитка.
 
     qty — абсолютне значення, а не приріст: нуль прибирає позицію. Так кнопки
@@ -692,7 +736,7 @@ def order_food(code: str, token: str, items: list[dict]) -> dict:
                 " ON CONFLICT(booking_id, item_id, seat_id) DO UPDATE SET qty = excluded.qty",
                 (booking["id"], item_id, seat_id, qty, item["price"], db.now_ts()))
 
-    return ticket(code)
+    return ticket(code, lang)
 
 
 # ----------------------------------------------------------------------- демо
@@ -729,6 +773,60 @@ def rival_hold(showtime_id: int, token: str, count: int = 1) -> dict:
             {"seat": seat_id, "state": "held", "by": session_hash(rival_token), "rival": True}
             for seat_id in taken])
     return {"held": taken, "ttl": RIVAL_TTL_SECONDS, "selection": _selection(showtime_id, token)}
+
+
+def simulate_buyers(count: int, cinema_id: int | None = None) -> dict:
+    """Пускає кілька «ботів», які беруть місця на випадкових сеансах.
+
+    Частина доводить справу до кінця й викуповує квиток, частина лишає
+    утримання — так на моніторі видно обидва стани, а прострочене за десять
+    хвилин саме повернеться в зал.
+    """
+    params: list = [_local_now()]
+    sql = ("SELECT st.id FROM showtimes st JOIN halls h ON h.id = st.hall_id"
+           " WHERE st.starts_at >= ?")
+    if cinema_id:
+        sql += " AND h.cinema_id = ?"
+        params.append(cinema_id)
+    sql += " ORDER BY st.starts_at LIMIT 40"
+    showtimes = [row["id"] for row in db.query(sql, tuple(params))]
+    if not showtimes:
+        raise BookingError("no_showtimes", "Немає майбутніх сеансів для симуляції")
+
+    bought = held = seats_taken = 0
+    touched: set[int] = set()
+
+    for _ in range(count):
+        showtime_id = secrets.choice(showtimes)
+        token = "bot:" + secrets.token_hex(8)
+        wanted = 1 + secrets.randbelow(3)
+
+        free = [row["id"] for row in db.query(
+            "SELECT s.id FROM seats s"
+            " JOIN showtimes st ON st.hall_id = s.hall_id AND st.id = ?"
+            " WHERE s.id NOT IN (SELECT seat_id FROM holds WHERE showtime_id = ?)"
+            "   AND s.id NOT IN (SELECT seat_id FROM booking_seats WHERE showtime_id = ?)"
+            " ORDER BY RANDOM() LIMIT ?",
+            (showtime_id, showtime_id, showtime_id, wanted))]
+        if not free:
+            continue
+
+        result = hold_seats(showtime_id, free, token)
+        if not result["held"]:
+            continue
+        touched.add(showtime_id)
+        seats_taken += len(result["held"])
+
+        # Двоє з трьох доводять покупку до кінця — решта лишається «в кошику».
+        if secrets.randbelow(3):
+            confirm(showtime_id, token,
+                    {"name": "Демо-покупець", "email": "bot@example.com"})
+            bought += 1
+        else:
+            held += 1
+
+    return {"bought": bought, "held": held, "seats": seats_taken,
+            "showtimes": len(touched)}
 
 
 def stats(showtime_id: int) -> dict:

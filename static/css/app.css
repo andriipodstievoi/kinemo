@@ -119,6 +119,29 @@ h3 { font-size: 1rem; }
 
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
 
+.langs {
+    display: flex;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    border-radius: 9px;
+    overflow: hidden;
+}
+.langs__item {
+    appearance: none;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: inherit;
+    font-size: .78rem;
+    font-weight: 600;
+    padding: 7px 9px;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+.langs__item:hover { color: var(--text); background: var(--panel-2); }
+.langs__item--on { background: var(--accent); color: #fff; }
+.langs__item--on:hover { background: var(--accent-hot); color: #fff; }
+
 .picker {
     position: relative;
     display: flex;
@@ -660,23 +683,69 @@ dialog::backdrop { background: rgba(0, 0, 0, .68); backdrop-filter: blur(3px); }
 /* ------------------------------------------------------------- кінотеатри */
 
 .cinemas { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
-.cinema__map {
-    height: 132px;
-    border-radius: 10px;
-    margin-bottom: 14px;
-    background:
-        repeating-linear-gradient(90deg, rgba(255,255,255,.05) 0 1px, transparent 1px 42px),
-        repeating-linear-gradient(0deg, rgba(255,255,255,.05) 0 1px, transparent 1px 38px),
-        linear-gradient(140deg, #16161c, #0d0d10);
+.map {
+    height: clamp(260px, 38vh, 420px);
+    border-radius: var(--radius);
+    overflow: hidden;
     border: 1px solid var(--line-soft);
-    position: relative;
+    background: #12121a;
+    margin-bottom: 18px;
 }
-.cinema__pin {
-    position: absolute;
-    width: 14px; height: 14px; border-radius: 50%;
+.map--off { display: grid; place-items: center; text-align: center; padding: 20px; }
+
+/* Мітка кінотеатру: та сама пляма, що й акцент інтерфейсу. */
+.map-pin span {
+    display: block;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
     background: var(--accent);
-    box-shadow: 0 0 0 5px var(--accent-soft), 0 0 0 10px rgba(224, 20, 44, .07);
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 4px rgba(224, 20, 44, .28);
 }
+
+/* Leaflet світлий за замовчуванням — пригашуємо під темну тему. */
+.leaflet-container { background: #12121a; font: inherit; }
+.leaflet-tile { filter: brightness(.78) saturate(.85) contrast(1.05); }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--line);
+}
+.leaflet-popup-content { margin: 10px 12px; font-size: .86rem; line-height: 1.4; }
+.leaflet-popup-content a { color: var(--accent); }
+.leaflet-control-zoom a {
+    background: var(--panel);
+    color: var(--text);
+    border-color: var(--line);
+}
+.leaflet-control-zoom a:hover { background: var(--panel-2); }
+.leaflet-control-attribution {
+    background: rgba(8, 8, 10, .8) !important;
+    color: var(--muted-2);
+}
+.leaflet-control-attribution a { color: var(--muted); }
+
+.cinema__actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.cinema__actions .btn { flex: 1 1 auto; }
+
+/* -------------------------------------------------- симуляція на моніторі */
+
+.sim-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    background: var(--panel);
+}
+.sim-bar__text { display: grid; gap: 2px; margin-right: auto; max-width: 62ch; }
+.sim-bar__count { display: grid; gap: 3px; }
+.sim-bar__count input { width: 84px; text-align: center; font-variant-numeric: tabular-nums; }
+
 .hall-list { display: grid; gap: 7px; margin-top: 12px; }
 .hall-row {
     display: flex; align-items: center; gap: 10px;

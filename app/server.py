@@ -173,9 +173,11 @@ class Handler(BaseHTTPRequestHandler):
         query = parse_qs(urlparse(self.path).query)
         cinema = query.get("cinema", [None])[0]
         cinema_id = int(cinema) if cinema and cinema.isdigit() else None
+        wanted = query.get("lang", [None])[0]
+        lang = wanted if wanted in booking.LANGS else None
 
         if path == "/api/afisha":
-            return self.send_json(booking.afisha(cinema_id))
+            return self.send_json(booking.afisha(cinema_id, lang))
         if path == "/api/cinemas":
             return self.send_json({"cinemas": booking.cinemas(),
                                    "halls": {c["id"]: booking.halls_of(c["id"])
@@ -183,23 +185,23 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/health":
             return self.send_json({"ok": True, "showtimes": len(booking.list_upcoming_ids())})
         if path == "/api/soon":
-            return self.send_json({"movies": booking.soon()})
+            return self.send_json({"movies": booking.soon(lang)})
         if path == "/api/promos":
             return self.send_json({"promos": booking.promos()})
         if path == "/api/menu":
             return self.send_json({"menu": booking.menu_items()})
         if path == "/api/tickets":
-            return self.send_json(booking.my_tickets(token))
+            return self.send_json(booking.my_tickets(token, lang))
 
         match = re.fullmatch(r"/api/movies/(\d+)", path)
         if match:
-            return self.send_json(booking.movie_page(int(match.group(1)), cinema_id))
+            return self.send_json(booking.movie_page(int(match.group(1)), cinema_id, lang))
 
         match = re.fullmatch(r"/api/showtimes/(\d+)/(seatmap|selection|stats|stream)", path)
         if match:
             showtime_id, action = int(match.group(1)), match.group(2)
             if action == "seatmap":
-                return self.send_json(booking.seat_map(showtime_id, token))
+                return self.send_json(booking.seat_map(showtime_id, token, lang))
             if action == "selection":
                 return self.send_json(booking.selection(showtime_id, token))
             if action == "stats":
@@ -208,12 +210,14 @@ class Handler(BaseHTTPRequestHandler):
 
         match = re.fullmatch(r"/api/bookings/([A-Za-z0-9-]{4,24})", path)
         if match:
-            return self.send_json(booking.ticket(match.group(1).upper()))
+            return self.send_json(booking.ticket(match.group(1).upper(), lang))
 
         return self.send_error_json("not_found", "Немає такого ресурсу", 404)
 
     def api_post(self, path: str):
         token = self._session_token()
+        wanted = parse_qs(urlparse(self.path).query).get("lang", [None])[0]
+        lang = wanted if wanted in booking.LANGS else None
 
         match = re.fullmatch(r"/api/bookings/([A-Za-z0-9-]{4,24})/items", path)
         if match:
@@ -221,7 +225,18 @@ class Handler(BaseHTTPRequestHandler):
             items = payload.get("items") or []
             if not isinstance(items, list) or len(items) > 60:
                 raise booking.BookingError("bad_payload", "Некоректне замовлення")
-            return self.send_json(booking.order_food(match.group(1).upper(), token, items))
+            return self.send_json(booking.order_food(match.group(1).upper(), token, items, lang))
+
+        if path == "/api/demo/bots":
+            payload = self.read_json()
+            try:
+                count = int(payload.get("count") or 5)
+            except (TypeError, ValueError):
+                raise booking.BookingError("bad_payload", "Некоректна кількість")
+            cinema = payload.get("cinema")
+            return self.send_json(booking.simulate_buyers(
+                max(1, min(count, 25)),
+                int(cinema) if cinema else None))
 
         match = re.fullmatch(r"/api/showtimes/(\d+)/(hold|release|extend|confirm|rival)", path)
         if not match:

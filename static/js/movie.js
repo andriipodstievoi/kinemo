@@ -1,6 +1,6 @@
 // Сторінка фільму: опис і всі його сеанси по днях.
 
-import { api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, toast } from './common.js';
+import { api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, t, errorText, toast } from './common.js';
 import { mountChrome, openTrailer, poster, selectedCinema } from './layout.js';
 
 const movieId = Number(new URLSearchParams(location.search).get('id'));
@@ -26,7 +26,7 @@ function slot(show) {
         el('span', { class: 'slot__time', text: clock(parseLocal(show.starts_at)) }),
         el('span', {
             class: 'slot__info',
-            text: left <= 0 ? 'усе продано' : `${left} вільних`,
+            text: left <= 0 ? t('усе продано') : t('{n} вільних', { n: left }),
         }),
     ]);
 }
@@ -55,14 +55,14 @@ function schedule(shows) {
             blocks.push(el('div', { class: 'hall-line' }, [
                 el('div', { class: 'hall-line__name' }, [
                     hallShows[0].hall_name,
-                    el('small', { text: `${hallShows[0].format} · ${hallShows[0].language}` }),
+                    el('small', { text: `${hallShows[0].format} · ${t(hallShows[0].language)}` }),
                 ]),
                 el('div', { class: 'hall-line__times' },
                     hallShows.sort((a, b) => a.starts_at.localeCompare(b.starts_at)).map(slot)),
             ]));
         }
     }
-    if (!blocks.length) blocks.push(el('p', { class: 'muted', text: 'На цей день сеансів немає.' }));
+    if (!blocks.length) blocks.push(el('p', { class: 'muted', text: t('На цей день сеансів немає.') }));
     return [tabs, el('div', {}, blocks)];
 }
 
@@ -86,9 +86,9 @@ function render() {
                     ? el('button', {
                         class: 'btn btn--primary', type: 'button',
                         onclick: () => openTrailer(movie),
-                    }, ['▶ Дивитись трейлер'])
+                    }, [t('▶ Дивитись трейлер')])
                     : null,
-                el('a', { class: 'btn btn--ghost', href: '/', text: '← до афіші' }),
+                el('a', { class: 'btn btn--ghost', href: '/', text: t('← до афіші') }),
             ]),
         ]),
         el('article', { class: 'movie movie--detail' }, [
@@ -101,9 +101,9 @@ function render() {
                     el('span', { class: 'pill', text: String(movie.year) }),
                     movie.country ? el('span', { class: 'pill', text: movie.country }) : null,
                     movie.director && movie.director !== '—'
-                        ? el('span', { class: 'pill', text: `реж. ${movie.director}` }) : null,
+                        ? el('span', { class: 'pill', text: t('реж. {name}', { name: movie.director }) }) : null,
                     cheapest !== null
-                        ? el('span', { class: 'pill pill--accent', text: `квитки від ${money(cheapest)}` })
+                        ? el('span', { class: 'pill pill--accent', text: t('квитки від {price}', { price: money(cheapest) }) })
                         : null,
                 ]),
                 el('p', { class: 'movie__synopsis', text: movie.synopsis }),
@@ -120,7 +120,7 @@ async function load() {
         render();
     } catch (error) {
         host.replaceChildren(el('p', { class: 'muted', style: 'padding-top:48px' }, [error.message]));
-        toast(error.message, 'error');
+        toast(errorText(error), 'error');
     }
 }
 
@@ -131,7 +131,7 @@ async function start() {
         onCinemaChange: (id) => { state.cinema = id; state.day = null; load(); },
     });
     if (!movieId) {
-        host.replaceChildren(el('p', { class: 'muted', text: 'Фільм не вказано.' }));
+        host.replaceChildren(el('p', { class: 'muted', text: t('Фільм не вказано.') }));
         return;
     }
     await load();

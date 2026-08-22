@@ -1,7 +1,7 @@
 // Розклад: сеанси обраного дня, згруповані за фільмом, кінотеатром і залом.
 
 import {
-    api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, toast,
+    api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, t, errorText, toast,
 } from './common.js';
 import { mountChrome, poster, selectedCinema } from './layout.js';
 
@@ -40,9 +40,9 @@ function slot(show) {
         el('span', { class: 'slot__time', text: clock(parseLocal(show.starts_at)) }),
         el('span', {
             class: 'slot__info',
-            text: left <= 0 ? 'усе продано'
-                : busy > 0.75 ? `лишилось ${left}`
-                    : `від ${money(Math.round(show.base_price * 0.75 / 50) * 50)}`,
+            text: left <= 0 ? t('усе продано')
+                : busy > 0.75 ? t('лишилось {n}', { n: left })
+                    : t('від {price}', { price: money(Math.round(show.base_price * 0.75 / 50) * 50) }),
         }),
     ]);
 }
@@ -51,8 +51,8 @@ function hallLine(shows) {
     const first = shows[0];
     return el('div', { class: 'hall-line' }, [
         el('div', { class: 'hall-line__name' }, [
-            first.hall_name,
-            el('small', { text: `${first.format} · ${first.language}` }),
+            t(first.hall_name),
+            el('small', { text: `${first.format} · ${t(first.language)}` }),
         ]),
         el('div', { class: 'hall-line__times' }, shows.map(slot)),
     ]);
@@ -78,20 +78,20 @@ function movieCard(movie, shows) {
     // більшість іде «на найближчий».
     const next = shows.slice().sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
     const action = el('div', { class: 'movie__action' }, [
-        el('div', { class: 'tiny muted', text: 'Найближчий сеанс' }),
+        el('div', { class: 'tiny muted', text: t('Найближчий сеанс') }),
         el('div', { class: 'movie__next mono', text: clock(parseLocal(next.starts_at)) }),
-        el('div', { class: 'tiny muted', text: next.hall_name }),
+        el('div', { class: 'tiny muted', text: t(next.hall_name) }),
         el('div', { class: 'tiny muted', style: 'margin-bottom:10px', text: next.cinema_name }),
         el('a', {
             class: 'btn btn--primary btn--wide',
             href: `/hall?showtime=${next.id}`,
-            text: 'Купити квиток',
+            text: t('Купити квиток'),
         }),
         el('a', {
             class: 'btn btn--ghost btn--wide btn--sm',
             style: 'margin-top:6px',
             href: `/movie?id=${movie.id}`,
-            text: 'Детальніше',
+            text: t('Детальніше'),
         }),
     ]);
 
@@ -146,7 +146,7 @@ function renderDays() {
 function renderMovies() {
     const shows = state.showtimes.filter((s) => dayKey(s) === state.day);
     if (!shows.length) {
-        moviesHost.replaceChildren(el('p', { class: 'muted', text: 'На цей день сеансів немає.' }));
+        moviesHost.replaceChildren(el('p', { class: 'muted', text: t('На цей день сеансів немає.') }));
         return;
     }
     const byMovie = groupBy(shows, (s) => s.movie_id);
@@ -168,16 +168,15 @@ async function load() {
 
         const picked = data.cinemas.find((c) => c.id === state.cinema);
         heroNote.textContent = picked
-            ? `${picked.name}, ${picked.address}. Оберіть сеанс — далі відкриється схема залу `
-              + 'з місцями, які оновлюються в реальному часі.'
-            : 'Оберіть сеанс — далі відкриється схема залу. Місця, які хтось саме зараз '
-              + 'обирає, підсвічуються оранжевим у вас на очах, а ваш вибір тримається 10 хвилин.';
+            ? `${picked.name}, ${picked.address}. `
+              + t('Оберіть сеанс — далі відкриється схема залу. Місця, які хтось саме зараз обирає, підсвічуються оранжевим у вас на очах, а ваш вибір тримається 10 хвилин.')
+            : t('Оберіть сеанс — далі відкриється схема залу. Місця, які хтось саме зараз обирає, підсвічуються оранжевим у вас на очах, а ваш вибір тримається 10 хвилин.');
 
         renderDays();
         renderMovies();
     } catch (error) {
-        moviesHost.replaceChildren(el('p', { class: 'muted', text: 'Не вдалося завантажити розклад.' }));
-        toast(error.message, 'error');
+        moviesHost.replaceChildren(el('p', { class: 'muted', text: t('Не вдалося завантажити розклад.') }));
+        toast(errorText(error), 'error');
     }
 }
 

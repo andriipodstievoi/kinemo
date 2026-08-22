@@ -12,16 +12,27 @@
 <main class="wrap">
     <section class="hero">
         <div>
-            <h1>Монітор залів</h1>
-            <p>Скільки місць продано, скільки саме зараз хтось тримає в кошику,
-               і скільки людей дивиться на схему цього сеансу.</p>
+            <h1 data-i18n>Монітор залів</h1>
+            <p data-i18n>Скільки місць продано, скільки саме зараз хтось тримає в кошику, і скільки людей дивиться на схему цього сеансу.</p>
         </div>
         <div class="hero__aside">
             <span class="pill pill--live"><span class="dot dot--pulse"></span>оновлення кожні 4 с</span>
         </div>
     </section>
+
+    <div class="sim-bar">
+        <div class="sim-bar__text">
+            <strong data-i18n>Симуляція покупців</strong>
+            <span class="tiny muted" data-i18n>Боти беруть випадкові місця на найближчих сеансах: частина викуповує квиток, частина лишає утримання на 10 хвилин.</span>
+        </div>
+        <label class="sim-bar__count" for="botCount">
+            <span class="tiny muted" data-i18n>Ботів</span>
+            <input type="number" id="botCount" value="5" min="1" max="25" inputmode="numeric">
+        </label>
+        <button class="btn btn--primary" id="botRun" type="button" data-i18n>Запустити симуляцію</button>
+    </div>
     <div class="monitor-grid" id="grid">
-        <p class="muted">Завантажую…</p>
+        <p class="muted" data-i18n>Завантажую…</p>
     </div>
 </main>
 <script type="module" src="/js/monitor.js"></script>

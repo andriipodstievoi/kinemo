@@ -16,8 +16,8 @@
             <div class="movie__meta" id="showHead"></div>
         </div>
         <div class="hero__aside">
-            <span class="pill" id="liveState"><span class="dot" style="background:var(--muted-2)"></span>підключаюсь…</span>
-            <a class="btn btn--sm btn--ghost" id="backLink" href="/">← до афіші</a>
+            <span class="pill" id="liveState"><span class="dot" style="background:var(--muted-2)"></span><span data-i18n>підключаюсь…</span></span>
+            <a class="btn btn--sm btn--ghost" id="backLink" href="/" data-i18n>← до афіші</a>
         </div>
     </section>
 
@@ -27,11 +27,11 @@
                 <h2 id="hallName">Зал</h2>
                 <span class="pill" id="hallStats"></span>
                 <button class="btn btn--sm btn--ghost" id="rivalBtn" type="button"
-                        title="Займе випадкове місце від імені іншого відвідувача на 90 секунд">
+                        title="Займе випадкове місце від імені іншого відвідувача на 90 секунд" data-i18n-attr="title|Займе випадкове місце від імені іншого відвідувача на 90 секунд" data-i18n>
                     Симулювати іншого покупця
                 </button>
             </div>
-            <svg class="seatmap" id="seatmap" role="img" aria-label="Схема залу"></svg>
+            <svg class="seatmap" id="seatmap" role="img" aria-label="Схема залу" data-i18n-attr="aria-label|Схема залу"></svg>
             <div class="legend" id="legend"></div>
         </section>
 
@@ -40,27 +40,24 @@
 
             <div class="card">
                 <div class="card__head">
-                    <h2>Ваш вибір</h2>
+                    <h2 data-i18n>Ваш вибір</h2>
                     <span class="pill" id="pickCount">0</span>
                 </div>
                 <div id="chosen"></div>
                 <div class="totals" id="totals"></div>
                 <button class="btn btn--primary btn--wide" id="payBtn" type="button" disabled
-                        style="margin-top:14px">
+                        style="margin-top:14px" data-i18n>
                     Оформити
                 </button>
-                <p class="tiny muted" style="margin:10px 0 0">
+                <p class="tiny muted" style="margin:10px 0 0" data-i18n>
                     Їжу й напої до крісла замовляють після покупки — у «Моїх квитках».
                 </p>
             </div>
 
             <div class="card">
-                <div class="card__head"><h3>Як це працює</h3></div>
-                <p class="tiny muted" style="margin:0">
-                    Клік по кріслу одразу утримує його на сервері. Утримання живе 10 хвилин
-                    від першого вибраного місця й не подовжується новими місцями — інакше
-                    кошик можна було б тримати вічно. Щойно час вийде, крісло повернеться
-                    в зал і його побачать усі, хто дивиться на цю схему.
+                <div class="card__head"><h3 data-i18n>Як це працює</h3></div>
+                <p class="tiny muted" style="margin:0" data-i18n>
+                    Клік по кріслу одразу утримує його на сервері. Утримання живе 10 хвилин від першого вибраного місця й не подовжується новими місцями — інакше кошик можна було б тримати вічно. Щойно час вийде, крісло повернеться в зал і його побачать усі, хто дивиться на цю схему.
                 </p>
             </div>
         </aside>
@@ -70,26 +67,26 @@
 <dialog id="checkout">
     <form method="dialog" id="checkoutForm" style="min-width:min(400px, 78vw)">
         <div class="card__head">
-            <h2>Оформлення</h2>
-            <button class="chosen__drop" type="button" id="closeCheckout" aria-label="Закрити">✕</button>
+            <h2 data-i18n>Оформлення</h2>
+            <button class="chosen__drop" type="button" id="closeCheckout" aria-label="Закрити" data-i18n-attr="aria-label|Закрити">✕</button>
         </div>
         <div id="checkoutSummary" class="tiny muted" style="margin-bottom:14px"></div>
         <div class="field">
-            <label for="cName">Імʼя та прізвище</label>
+            <label for="cName" data-i18n>Імʼя та прізвище</label>
             <input type="text" id="cName" name="name" autocomplete="name" required minlength="2">
         </div>
         <div class="field">
-            <label for="cEmail">Пошта для квитка</label>
+            <label for="cEmail" data-i18n>Пошта для квитка</label>
             <input type="email" id="cEmail" name="email" autocomplete="email" required>
         </div>
         <div class="field">
-            <label for="cPhone">Телефон (необовʼязково)</label>
+            <label for="cPhone" data-i18n>Телефон (необовʼязково)</label>
             <input type="tel" id="cPhone" name="phone" autocomplete="tel">
         </div>
-        <button class="btn btn--primary btn--wide" id="confirmBtn" type="submit" style="margin-top:8px">
+        <button class="btn btn--primary btn--wide" id="confirmBtn" type="submit" style="margin-top:8px" data-i18n>
             Підтвердити бронювання
         </button>
-        <p class="tiny muted" style="margin:10px 0 0">
+        <p class="tiny muted" style="margin:10px 0 0" data-i18n>
             Оплата в демо не проводиться — бронювання одразу стає квитком.
         </p>
     </form>

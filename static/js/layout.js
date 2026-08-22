@@ -1,7 +1,7 @@
 // Спільна шапка й підвал. Сторінок кілька, а розмітка одна — тримаємо її тут,
 // щоб навігація й вибір кінотеатру не розʼїжджалися між сторінками.
 
-import { api, el, qs } from './common.js';
+import { api, el, qs, t, lang, LANGS, setLang, applyStatic } from './common.js';
 
 const STORAGE_KEY = 'kinemo.cinema';
 
@@ -13,6 +13,7 @@ const NAV = [
     { key: 'cinemas', href: '/cinemas', label: 'Кінотеатри' },
     { key: 'tickets', href: '/tickets', label: 'Мої квитки' },
     { key: 'monitor', href: '/monitor', label: 'Монітор залів' },
+    // label — українською; у шапці він проходить через t()
 ];
 
 const LOGO = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"
@@ -42,26 +43,41 @@ export async function loadCinemas() {
     return cinemasCache;
 }
 
+/** Перемикач мови: чотири короткі позначки, поточна підсвічена. */
+function langPicker() {
+    return el('div', { class: 'langs', role: 'group', 'aria-label': t('Мова') },
+        LANGS.map((item) => el('button', {
+            class: `langs__item ${item.code === lang() ? 'langs__item--on' : ''}`,
+            type: 'button',
+            lang: item.code,
+            title: item.name,
+            'aria-pressed': String(item.code === lang()),
+            text: item.label,
+            onclick: () => setLang(item.code),
+        })));
+}
+
+
 function picker(cinemas, onChange) {
     const current = selectedCinema();
     const active = cinemas.find((c) => c.id === current);
 
     const name = el('div', {
         class: 'picker__name',
-        text: active ? active.name : 'Усі кінотеатри',
+        text: active ? active.name : t('Усі кінотеатри'),
     });
 
     const select = el('select', {
-        'aria-label': 'Кінотеатр',
+        'aria-label': t('Кінотеатр'),
         onchange: (event) => {
             const id = Number(event.target.value);
             setSelectedCinema(id);
             const picked = cinemas.find((c) => c.id === id);
-            name.textContent = picked ? picked.name : 'Усі кінотеатри';
+            name.textContent = picked ? picked.name : t('Усі кінотеатри');
             if (onChange) onChange(id);
         },
     }, [
-        el('option', { value: '0', text: 'Усі кінотеатри' }),
+        el('option', { value: '0', text: t('Усі кінотеатри') }),
         ...cinemas.map((c) => el('option', { value: String(c.id), text: c.name })),
     ]);
     select.value = String(current);
@@ -69,7 +85,7 @@ function picker(cinemas, onChange) {
     return el('div', { class: 'picker' }, [
         el('span', { html: PIN }),
         el('div', { class: 'picker__text' }, [
-            el('div', { class: 'picker__city', text: cinemas.length ? cinemas[0].city : 'Рига' }),
+            el('div', { class: 'picker__city', text: t(cinemas.length ? cinemas[0].city : 'Рига') }),
             name,
         ]),
         select,
@@ -103,7 +119,7 @@ export function poster(movie, extraClass = '') {
         const image = el('img', {
             class: 'poster__img',
             src: movie.poster_url,
-            alt: `Постер фільму «${movie.title}»`,
+            alt: t('Постер фільму «{title}»', { title: movie.title }),
             decoding: 'async',
         });
         // Без loading="lazy" і без приховування до події load. Постерів на
@@ -115,7 +131,7 @@ export function poster(movie, extraClass = '') {
         node.appendChild(image);
     }
 
-    if (movie.badge) node.appendChild(el('span', { class: 'poster__badge', text: movie.badge }));
+    if (movie.badge) node.appendChild(el('span', { class: 'poster__badge', text: t(movie.badge) }));
     return node;
 }
 
@@ -180,32 +196,32 @@ function footer() {
         el('div', { class: 'footer__inner' }, [
             el('div', {}, [
                 el('h4', { text: 'Кінемо' }),
-                el('div', {}, [el('a', { href: '/', text: 'Зараз у кіно' })]),
-                el('div', {}, [el('a', { href: '/schedule', text: 'Розклад' })]),
-                el('div', {}, [el('a', { href: '/soon', text: 'Скоро у прокаті' })]),
-                el('div', {}, [el('a', { href: '/promos', text: 'Акції та знижки' })]),
-                el('div', {}, [el('a', { href: '/cinemas', text: 'Кінотеатри' })]),
-                el('div', {}, [el('a', { href: '/tickets', text: 'Мої квитки' })]),
+                el('div', {}, [el('a', { href: '/', text: t('Зараз у кіно') })]),
+                el('div', {}, [el('a', { href: '/schedule', text: t('Розклад') })]),
+                el('div', {}, [el('a', { href: '/soon', text: t('Скоро у прокаті') })]),
+                el('div', {}, [el('a', { href: '/promos', text: t('Акції та знижки') })]),
+                el('div', {}, [el('a', { href: '/cinemas', text: t('Кінотеатри') })]),
+                el('div', {}, [el('a', { href: '/tickets', text: t('Мої квитки') })]),
             ]),
             el('div', {}, [
                 el('h4', { text: 'Кінемо Origo' }),
                 el('div', { text: 'Satekles iela 2b, Rīga' }),
-                el('div', { class: 'tiny', text: 'Центральний вокзал — 2 хвилини пішки' }),
+                el('div', { class: 'tiny', text: t('Центральний вокзал — 2 хвилини пішки') }),
             ]),
             el('div', {}, [
                 el('h4', { text: 'Кінемо Alfa' }),
                 el('div', { text: 'Brīvības gatve 372, Rīga' }),
-                el('div', { class: 'tiny', text: 'ТРЦ Alfa — тролейбус 11, 18' }),
+                el('div', { class: 'tiny', text: t('ТРЦ Alfa — тролейбус 11, 18') }),
             ]),
             el('div', {}, [
-                el('h4', { text: 'Каса' }),
-                el('div', { text: 'Щодня 10:00 — 23:30' }),
-                el('div', { class: 'tiny', text: 'Повернення квитка — не пізніше ніж за 30 хв до сеансу' }),
+                el('h4', { text: t('Каса') }),
+                el('div', { text: t('Щодня 10:00 — 23:30') }),
+                el('div', { class: 'tiny', text: t('Повернення квитка — не пізніше ніж за 30 хв до сеансу') }),
             ]),
             el('div', { class: 'footer__note' }, [
-                'Демонстраційний проєкт. Фільми в афіші — справжні, ті, що йдуть у прокаті '
-                + 'зараз; сеанси, ціни, зали й наявність місць вигадані. Оплата не проводиться. '
-                + 'Постери — з бази The Movie Database (TMDB); TMDB не схвалює цей проєкт.',
+                t('Демонстраційний проєкт. Фільми в афіші — справжні, ті, що йдуть у прокаті '
+                  + 'зараз; сеанси, ціни, зали й наявність місць вигадані. Оплата не проводиться. '
+                  + 'Постери — з бази The Movie Database (TMDB); TMDB не схвалює цей проєкт.'),
             ]),
         ]),
     ]);
@@ -226,18 +242,20 @@ export async function mountChrome({ active, onCinemaChange } = {}) {
             ]),
             el('nav', { class: 'nav' }, NAV.map((item) => el('a', {
                 href: item.href,
-                text: item.label,
+                text: t(item.label),
                 'aria-current': item.key === active ? 'page' : null,
             }))),
             el('div', { class: 'topbar__right' }, [
+                langPicker(),
                 picker(cinemas, onCinemaChange),
-                el('a', { class: 'btn btn--primary btn--sm', href: '/tickets', text: 'Мої квитки' }),
+                el('a', { class: 'btn btn--primary btn--sm', href: '/tickets', text: t('Мої квитки') }),
             ]),
         ]),
     ]);
 
     document.body.prepend(bar);
     document.body.append(footer());
+    applyStatic();          // статичний текст сторінки — теж потрібною мовою
     return cinemas;
 }
 
