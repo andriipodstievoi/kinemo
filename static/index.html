@@ -3,46 +3,20 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Кінемо — афіша кінотеатрів у Ризі</title>
-    <meta name="description" content="Розклад сеансів у двох кінотеатрах Риги. Інтерактивна схема залу: місця підсвічуються в реальному часі, вибране тримається 10 хвилин.">
+    <title>Кінемо — кінотеатри в Ризі</title>
+    <meta name="description" content="Фільми, що йдуть зараз у двох кінотеатрах Кінемо в Ризі. Оберіть сеанс просто на постері.">
     <link rel="stylesheet" href="/css/app.css">
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='27' font-size='27'>&#127916;</text></svg>">
 </head>
 <body>
-<section class="reel" id="reel" hidden aria-label="Фільми в прокаті">
+<section class="reel reel--solo" id="reel" hidden aria-label="Фільми в прокаті">
     <button class="reel__nav reel__nav--prev" id="reelPrev" type="button" aria-label="Назад">‹</button>
     <div class="reel__track" id="reelTrack"></div>
     <button class="reel__nav reel__nav--next" id="reelNext" type="button" aria-label="Далі">›</button>
 </section>
 
-<main class="wrap">
-    <a class="promo-strip" id="promoStrip" href="/promos" hidden></a>
+<p class="reel__empty muted" id="reelEmpty" hidden>Сеансів на сьогодні немає.</p>
 
-    <section class="hero">
-        <div>
-            <h1>Зараз у кіно</h1>
-            <p id="heroNote">Оберіть сеанс — далі відкриється схема залу. Місця, які хтось
-               саме зараз обирає, підсвічуються оранжевим у вас на очах, а ваш вибір
-               тримається за вами 10 хвилин.</p>
-        </div>
-        <div class="hero__aside">
-            <span class="pill pill--live"><span class="dot dot--pulse"></span>схема залу оновлюється наживо</span>
-        </div>
-    </section>
-
-    <nav class="daybar" id="days" aria-label="Дні"></nav>
-    <div class="movies" id="movies">
-        <p class="muted">Завантажую розклад…</p>
-    </div>
-
-    <section id="soonStrip" hidden>
-        <div class="section-head">
-            <h2>Скоро у прокаті</h2>
-            <a class="btn btn--ghost btn--sm" href="/soon">Усі прем'єри →</a>
-        </div>
-        <div class="soon-row" id="soonRow"></div>
-    </section>
-</main>
 <script type="module" src="/js/index.js"></script>
 </body>
 </html>

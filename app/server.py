@@ -29,6 +29,7 @@ KEEPALIVE_INTERVAL = 20
 
 PAGES = {
     "/": "index.html",
+    "/schedule": "schedule.html",
     "/movie": "movie.html",
     "/hall": "hall.html",
     "/tickets": "tickets.html",

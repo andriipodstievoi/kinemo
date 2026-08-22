@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="uk">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Розклад сеансів — Кінемо</title>
+    <meta name="description" content="Повний розклад сеансів у кінотеатрах Кінемо в Ризі: по днях, залах і форматах.">
+    <link rel="stylesheet" href="/css/app.css">
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='27' font-size='27'>&#127916;</text></svg>">
+</head>
+<body>
+<main class="wrap">
+    <section class="hero">
+        <div>
+            <h1>Розклад сеансів</h1>
+            <p id="heroNote">Оберіть сеанс — далі відкриється схема залу. Місця, які хтось
+               саме зараз обирає, підсвічуються оранжевим у вас на очах, а ваш вибір
+               тримається за вами 10 хвилин.</p>
+        </div>
+        <div class="hero__aside">
+            <span class="pill pill--live"><span class="dot dot--pulse"></span>схема залу оновлюється наживо</span>
+        </div>
+    </section>
+
+    <nav class="daybar" id="days" aria-label="Дні"></nav>
+    <div class="movies" id="movies">
+        <p class="muted">Завантажую розклад…</p>
+    </div>
+</main>
+<script type="module" src="/js/schedule.js"></script>
+</body>
+</html>

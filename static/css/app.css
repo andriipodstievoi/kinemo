@@ -696,6 +696,14 @@ dialog::backdrop { background: rgba(0, 0, 0, .68); backdrop-filter: blur(3px); }
     border-bottom: 1px solid var(--line-soft);
 }
 
+/* На головній слайдер лишився сам — тож він займає екран, а не смужку. */
+.reel--solo .reel__track { height: clamp(380px, calc(100vh - 62px), 760px); }
+/* Ширина плитки тримається близько до пропорцій постера, інакше при
+   висоті на весь екран зображення обрізалося б з боків. */
+.reel--solo .reel__tile { height: 100%; flex-basis: clamp(240px, 26vw, 400px); }
+
+.reel__empty { text-align: center; padding: 60px 20px; }
+
 .reel__track {
     display: flex;
     overflow-x: auto;
@@ -824,8 +832,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .68); backdrop-filter: blur(3px); }
 .reel__time small { color: var(--muted-2); font-size: .6rem; font-weight: 500; letter-spacing: .04em; }
 .reel__more { margin-top: auto; font-size: .74rem; color: var(--muted); }
 
-/* Промо-плитка першою — так само, як банер мережі у відео. */
-.reel__tile--promo {
+/* Плитка без постера: акція мережі та перехід у повний розклад. */
+.reel__tile--flat {
     background: linear-gradient(158deg, var(--p1, var(--accent)) 0%, var(--p2, #16161c) 78%);
     display: flex;
     flex-direction: column;
@@ -835,8 +843,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .68); backdrop-filter: blur(3px); }
     padding: 26px 18px;
     text-align: center;
 }
-.reel__tile--promo strong { font-size: 1.15rem; line-height: 1.15; }
-.reel__tile--promo span { font-size: .84rem; color: rgba(255, 255, 255, .85); }
+.reel__tile--flat strong { font-size: 1.15rem; line-height: 1.15; }
+.reel__tile--flat span { font-size: .84rem; color: rgba(255, 255, 255, .85); }
 
 .reel__nav {
     position: absolute;
@@ -885,7 +893,11 @@ dialog::backdrop { background: rgba(0, 0, 0, .68); backdrop-filter: blur(3px); }
     }
     .reel__caption { display: none; }
     .reel__times { grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; }
-    .reel__tile--promo { padding-top: 26px; background-size: cover; }
+    .reel__tile--flat { padding-top: 26px; background-size: cover; }
+    /* Правила «слайдер сам на сторінці» задані окремим селектором і мають
+       вищу вагу — на вузькому екрані їх треба перебити явно. */
+    .reel--solo .reel__track { height: auto; }
+    .reel--solo .reel__tile { height: auto; flex-basis: 68vw; }
 }
 
 /* ------------------------------------------------------------- трейлер */
