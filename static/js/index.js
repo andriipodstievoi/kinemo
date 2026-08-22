@@ -3,6 +3,7 @@
 
 import { api, el, qs, clock, dayLabel, parseLocal, showsWord, t, errorText, toast } from './common.js';
 import { mountChrome, openTrailer, selectedCinema } from './layout.js';
+import { promoArt } from './promo-art.js';
 
 const reel = qs('#reel');
 const reelTrack = qs('#reelTrack');
@@ -75,9 +76,10 @@ function reelTile(movie, shows) {
 
 function promoTile(promo) {
     return el('a', {
-        class: 'reel__tile reel__tile--flat',
+        class: 'reel__tile reel__tile--flat reel__tile--art',
         href: '/promos',
         style: `--p1:${promo.accent}; --p2:${promo.accent_2}`,
+        html: promoArt(promo.slug),
     }, [
         promo.badge ? el('span', { class: 'reel__badge', text: t(promo.badge) }) : null,
         el('strong', { text: t(promo.title) }),

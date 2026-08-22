@@ -2,6 +2,7 @@
 
 import { api, el, qs, t, errorText, toast } from './common.js';
 import { mountChrome } from './layout.js';
+import { promoArt } from './promo-art.js';
 
 const host = qs('#promos');
 
@@ -11,7 +12,7 @@ function card(promo, featured = false) {
         style: `--p1:${promo.accent}; --p2:${promo.accent_2}`,
         id: promo.slug,
     }, [
-        el('div', { class: 'promo__art' }, [
+        el('div', { class: 'promo__art', html: promoArt(promo.slug) }, [
             promo.badge ? el('span', { class: 'promo__badge', text: t(promo.badge) }) : null,
             el('h2', { class: 'promo__title', text: t(promo.title) }),
             el('div', { class: 'promo__subtitle', text: t(promo.subtitle) }),

@@ -1,7 +1,7 @@
 // Спільна шапка й підвал. Сторінок кілька, а розмітка одна — тримаємо її тут,
 // щоб навігація й вибір кінотеатру не розʼїжджалися між сторінками.
 
-import { api, el, qs, t, lang, LANGS, setLang, applyStatic } from './common.js';
+import { api, el, qs, t, genre, lang, LANGS, setLang, applyStatic } from './common.js';
 
 const STORAGE_KEY = 'kinemo.cinema';
 
@@ -106,7 +106,8 @@ export function poster(movie, extraClass = '') {
         el('span', { class: 'poster__rule' }),
         el('span', {
             class: 'poster__foot',
-            text: [movie.genre, movie.year, movie.age_rating].filter(Boolean).join(' · '),
+            text: [genre(movie.genre), movie.year, movie.age_rating]
+                .filter(Boolean).join(' · '),
         }),
     ]);
 

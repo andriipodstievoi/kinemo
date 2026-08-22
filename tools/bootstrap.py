@@ -22,6 +22,12 @@ def _soon_count() -> int:
     return db.query_one("SELECT COUNT(*) AS n FROM movies WHERE status = 'soon'")["n"]
 
 
+def _missing_translations() -> int:
+    return db.query_one(
+        "SELECT COUNT(*) AS n FROM movies m WHERE m.tmdb_id IS NOT NULL"
+        " AND NOT EXISTS (SELECT 1 FROM movie_i18n i WHERE i.movie_id = m.id)")["n"]
+
+
 def fill_missing(verbose: bool = True) -> None:
     """Тихо доливає те, чого бракує. Помилки не мають валити сервер."""
     from tools import fetch_posters, tmdb
@@ -44,3 +50,11 @@ def fill_missing(verbose: bool = True) -> None:
         count = fetch_upcoming.sync(SOON_LIMIT)
         if verbose:
             print(f"[bootstrap] скоро у прокаті: {count}")
+
+    # Без цього кроку сайт іншими мовами показував би українські назви фільмів:
+    # переклади живуть у базі, а вона на хостингу починається з нуля.
+    if has_key and _missing_translations():
+        from tools import fetch_translations
+        filled, _ = fetch_translations.sync()
+        if verbose:
+            print(f"[bootstrap] назви мовами: {filled}")

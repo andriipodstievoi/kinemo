@@ -1,6 +1,6 @@
 // Сторінка фільму: опис і всі його сеанси по днях.
 
-import { api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, t, errorText, toast } from './common.js';
+import { api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, t, genre, errorText, toast } from './common.js';
 import { mountChrome, openTrailer, poster, selectedCinema } from './layout.js';
 
 const movieId = Number(new URLSearchParams(location.search).get('id'));
@@ -95,7 +95,7 @@ function render() {
             poster(movie),
             el('div', { style: 'min-width:0' }, [
                 el('div', { class: 'movie__meta' }, [
-                    el('span', { class: 'pill', text: movie.genre }),
+                    el('span', { class: 'pill', text: genre(movie.genre) }),
                     el('span', { class: 'pill', text: minutes(movie.duration_min) }),
                     el('span', { class: 'pill', text: movie.age_rating }),
                     el('span', { class: 'pill', text: String(movie.year) }),

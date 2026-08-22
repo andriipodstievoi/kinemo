@@ -1,6 +1,6 @@
 // «Скоро у прокаті»: прем'єри без сеансів — дати з TMDB.
 
-import { api, el, qs, toast, minutes, parseLocal, dayMonth, count, t, errorText } from './common.js';
+import { api, el, qs, toast, minutes, parseLocal, dayMonth, count, t, genre, errorText } from './common.js';
 import { mountChrome, poster } from './layout.js';
 
 const host = qs('#soon');
@@ -29,7 +29,7 @@ function card(movie) {
                 el('span', { class: 'tiny muted', text: premiere.note }),
             ]),
             el('div', { class: 'movie__meta' }, [
-                el('span', { class: 'pill', text: movie.genre }),
+                el('span', { class: 'pill', text: genre(movie.genre) }),
                 movie.duration_min
                     ? el('span', { class: 'pill', text: minutes(movie.duration_min) }) : null,
                 el('span', { class: 'pill', text: movie.age_rating }),

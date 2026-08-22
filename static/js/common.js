@@ -58,7 +58,7 @@ export function toast(message, kind = 'info', ttl = 4200) {
 // Назви місяців і формат сум чотирма мовами дає Intl — див. i18n.js.
 
 export {
-    t, count, errorText, formatMoney as money, lang, LANGS, setLang, applyStatic,
+    t, count, genre, errorText, formatMoney as money, lang, LANGS, setLang, applyStatic,
 } from './i18n.js';
 
 /** 'YYYY-MM-DD HH:MM' — локальний час сеансу, без зсувів. */

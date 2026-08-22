@@ -1,7 +1,7 @@
 // Розклад: сеанси обраного дня, згруповані за фільмом, кінотеатром і залом.
 
 import {
-    api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, t, errorText, toast,
+    api, el, qs, clock, dayLabel, parseLocal, minutes, money, showsWord, t, genre, errorText, toast,
 } from './common.js';
 import { mountChrome, poster, selectedCinema } from './layout.js';
 
@@ -108,7 +108,7 @@ function movieCard(movie, shows) {
                 el('span', { class: 'pill', text: movie.age_rating }),
             ]),
             el('div', { class: 'movie__meta' }, [
-                el('span', { class: 'pill', text: movie.genre }),
+                el('span', { class: 'pill', text: genre(movie.genre) }),
                 el('span', { class: 'pill', text: minutes(movie.duration_min) }),
                 movie.year < 2026 ? el('span', { class: 'pill pill--gold', text: `${movie.year}` }) : null,
                 movie.director && movie.director !== '—'
