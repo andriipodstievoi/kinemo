@@ -47,7 +47,8 @@ python -m tests.test_booking
 зал `/hall?showtime=N`, скоро у прокаті `/soon`, акції `/promos`, мої квитки
 `/tickets`, кінотеатри `/cinemas`, службовий монітор залів `/monitor`.
 
-Публікація на хостингу — [DEPLOY.md](DEPLOY.md).
+Публікація на хостингу — [DEPLOY.md](DEPLOY.md). Стан проєкту, ухвалені
+рішення й уже знайдені пастки — [HANDOFF.md](HANDOFF.md).
 
 ## Чотири мови
 
