@@ -2,11 +2,37 @@
 
 import * as i18n from './i18n.js';
 
+/**
+ * Відповіді, які сервер уже вклав у сторінку разом із розміткою.
+ *
+ * Сторінка малюється на сервері, тож ті самі дані їхали б по мережі вдруге:
+ * спершу HTML, потім той самий JSON. Перший запит кожного шляху береться
+ * звідси й одразу викидається — далі все йде в мережу, як і раніше, бо
+ * зайнятість місць змінюється, поки людина дивиться.
+ */
+const preloaded = (() => {
+    const node = document.getElementById('__preload');
+    if (!node) return new Map();
+    try {
+        return new Map(Object.entries(JSON.parse(node.textContent) || {}));
+    } catch {
+        return new Map();
+    }
+})();
+
 export async function api(path, options = {}) {
     // Мова їде з кожним запитом: назви фільмів приходять із бази вже потрібною.
     const url = new URL(path, location.origin);
     if (!url.searchParams.has('lang')) url.searchParams.set('lang', i18n.lang());
-    const response = await fetch(url.pathname + url.search, {
+    const target = url.pathname + url.search;
+
+    if (!options.method && preloaded.has(target)) {
+        const ready = preloaded.get(target);
+        preloaded.delete(target);
+        return ready;
+    }
+
+    const response = await fetch(target, {
         credentials: 'same-origin',
         headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
         ...options,

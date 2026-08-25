@@ -31,6 +31,9 @@ python -m tests.test_booking
 | Ядро бронювання | [`app/booking.py`](app/booking.py) |
 | Шина подій (SSE) | [`app/events.py`](app/events.py) |
 | HTTP: API, статика, потік | [`app/server.py`](app/server.py) |
+| Рендер сторінок на сервері | [`app/render.py`](app/render.py) |
+| Переклад на боці сервера | [`app/i18n.py`](app/i18n.py) |
+| Словник, спільний для двох боків | [`static/i18n.json`](static/i18n.json) |
 | Демо-дані й геометрія залів | [`app/seed.py`](app/seed.py) |
 | Завантаження постерів | [`tools/fetch_posters.py`](tools/fetch_posters.py) |
 | Прем'єри з TMDB | [`tools/fetch_upcoming.py`](tools/fetch_upcoming.py) |

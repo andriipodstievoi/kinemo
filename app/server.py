@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import booking, config, db, seed
+from . import booking, config, db, i18n, render, seed
 from .events import bus, showtime_topic
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -38,6 +38,28 @@ PAGES = {
     "/soon": "soon.html",
     "/promos": "promos.html",
     "/monitor": "monitor.html",
+}
+
+# Заглушки на випадок, коли рендер упав: тільки для блоків із вмістом.
+SSR_FALLBACK = {
+    "movies": "Завантажую розклад…",
+    "movie": "Завантажую…",
+    "soon": "Завантажую прем'єри…",
+    "promos": "Завантажую…",
+    "cinemas": "Завантажую…",
+}
+
+# Який пункт меню підсвічувати — те саме, що JS передавав у mountChrome({active}).
+PAGE_KEYS = {
+    "/": "afisha",
+    "/movie": "afisha",
+    "/schedule": "schedule",
+    "/soon": "soon",
+    "/promos": "promos",
+    "/cinemas": "cinemas",
+    "/tickets": "tickets",
+    "/ticket": "tickets",
+    "/monitor": "monitor",
 }
 
 CONTENT_TYPES = {
@@ -315,6 +337,120 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------------------------------------------------------------- статика
 
+    def _read_cookie(self, name: str) -> str | None:
+        """Читає cookie запиту. Не плутати з _cookie() — той збирає Set-Cookie."""
+        raw = self.headers.get("Cookie")
+        if not raw:
+            return None
+        try:
+            found = SimpleCookie(raw).get(name)
+        except Exception:                       # зіпсований cookie — не наша біда
+            return None
+        return found.value if found else None
+
+    def _page_lang(self) -> str:
+        return i18n.pick(self._read_cookie("kinemo.lang"),
+                         self.headers.get("Accept-Language"))
+
+    def _page_cinema(self) -> int:
+        value = self._read_cookie("kinemo.cinema") or ""
+        return int(value) if value.isdigit() else 0
+
+    def render_page(self, path: str, markup: str) -> bytes:
+        """Домальовує сторінку до відправки: шапка, підвал, вміст, словник.
+
+        Раніше все це робив браузер після двох запитів до API — звідси й був
+        спалах порожньої сторінки зі стрибком верстки. Якщо рендер упаде,
+        віддаємо шкаралупу як раніше: сторінка збереться в браузері.
+        """
+        lang = self._page_lang()
+        cinema = self._page_cinema()
+        query = parse_qs(urlparse(self.path).query)
+        pieces: dict[str, str] = {}
+        preload: dict[str, object] = {}
+
+        suffix = "?cinema=%d" % cinema if cinema else ""
+        cinemas: list = []
+        try:
+            cinemas = booking.cinemas()
+            cinemas_payload = {"cinemas": cinemas,
+                               "halls": {c["id"]: booking.halls_of(c["id"]) for c in cinemas}}
+            preload["/api/cinemas?lang=%s" % lang] = cinemas_payload
+
+            if path == "/":
+                pieces.update(render.page_index(lang, cinema))
+                preload["/api/afisha%s%slang=%s"
+                        % (suffix, "&" if suffix else "?", lang)] = booking.afisha(
+                            cinema or None, lang)
+            elif path == "/schedule":
+                pieces.update(render.page_schedule(lang, cinema))
+                preload["/api/afisha%s%slang=%s"
+                        % (suffix, "&" if suffix else "?", lang)] = booking.afisha(
+                            cinema or None, lang)
+            elif path == "/soon":
+                pieces.update(render.page_soon(lang))
+                preload["/api/soon?lang=%s" % lang] = {"movies": booking.soon(lang)}
+            elif path == "/promos":
+                pieces.update(render.page_promos(lang))
+                preload["/api/promos?lang=%s" % lang] = {"promos": booking.promos()}
+            elif path == "/cinemas":
+                pieces.update(render.page_cinemas(lang))
+            elif path == "/movie":
+                wanted = query.get("id", [""])[0]
+                if wanted.isdigit():
+                    pieces.update(render.page_movie(lang, int(wanted), cinema))
+                    preload["/api/movies/%s%s%slang=%s"
+                            % (wanted, suffix, "&" if suffix else "?", lang)] = (
+                                booking.movie_page(int(wanted), cinema or None, lang))
+        except Exception:                       # рендер не має права ронити сторінку
+            import traceback
+            traceback.print_exc()
+            pieces, preload = {}, {}
+
+        markup = render.apply_static(markup, lang)
+        markup = markup.replace('<html lang="uk">', '<html lang="%s">' % lang)
+
+        if pieces.get("title"):
+            markup = re.sub(r"<title>[^<]*</title>",
+                            "<title>%s</title>" % render.esc(pieces["title"]), markup, count=1)
+        if pieces.get("description"):
+            markup = re.sub(r'(<meta name="description" content=")[^"]*"',
+                            lambda m: m.group(1) + render.esc(pieces["description"]) + '"',
+                            markup, count=1)
+        if pieces.get("reel"):
+            markup = markup.replace('id="reel" hidden', 'id="reel"')
+
+        for name, value in pieces.items():
+            if isinstance(value, str):
+                markup = markup.replace("<!--ssr:%s-->" % name, value)
+
+        # Якщо рендер не вдався, лишається заглушка — але вже мовою сторінки,
+        # а не українською, як було досі.
+        def placeholder(match):
+            text = SSR_FALLBACK.get(match.group(1))
+            return ('<p class="muted">%s</p>' % render.esc(i18n.t(text, lang))) if text else ""
+
+        markup = re.sub(r"<!--ssr:([a-z]+)-->", placeholder, markup)
+
+        payload = i18n.raw()
+        head = "".join([
+            self._json_script("__i18n", {"lang": lang,
+                                         "dict": payload["dict"].get(lang, {}),
+                                         "forms": payload["forms"]}),
+            self._json_script("__preload", preload) if preload else "",
+        ])
+        markup = markup.replace("</head>", head + "</head>", 1)
+        markup = markup.replace("<body>", "<body>" + render.header(
+            lang, PAGE_KEYS.get(path, ""), cinemas, cinema), 1)
+        markup = markup.replace("</body>", render.footer(lang) + "</body>", 1)
+        return markup.encode("utf-8")
+
+    @staticmethod
+    def _json_script(node_id: str, value) -> str:
+        # </script> усередині JSON закрив би тег і висипав дані в розмітку.
+        body = json.dumps(value, ensure_ascii=False).replace("</", r"<\/")
+        return '<script type="application/json" id="%s">%s</script>' % (node_id, body)
+
     def serve_static(self, path: str):
         rel = PAGES.get(path)
         if rel is None:
@@ -325,7 +461,17 @@ class Handler(BaseHTTPRequestHandler):
         if not target.is_file() or STATIC_DIR.resolve() not in target.parents:
             return self.send_error_json("not_found", "Немає такої сторінки", 404)
 
-        body = target.read_bytes()
+        if path in PAGES and target.suffix.lower() == ".html":
+            try:
+                body = self.render_page(path, target.read_text(encoding="utf-8"))
+            except Exception:
+                # Рендер не має права ронити сторінку: віддаємо шкаралупу, і
+                # браузер збере її сам, як робив до цього.
+                import traceback
+                traceback.print_exc()
+                body = target.read_bytes()
+        else:
+            body = target.read_bytes()
         suffix = target.suffix.lower()
         cache = ("public, max-age=604800" if rel.startswith("posters/")
                  else "no-cache")  # демо: несвіжий JS плутає більше, ніж економить

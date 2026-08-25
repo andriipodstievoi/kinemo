@@ -13,16 +13,20 @@
     <section class="hero">
         <div>
             <h1 data-i18n>Розклад сеансів</h1>
-            <p id="heroNote" data-i18n>Оберіть сеанс — далі відкриється схема залу. Місця, які хтось саме зараз обирає, підсвічуються оранжевим у вас на очах, а ваш вибір тримається 10 хвилин.</p>
+            <!-- Текст залежить від обраного кінотеатру, тож його підставляє
+                 сервер (render.page_schedule), а не словник у розмітці. -->
+            <p id="heroNote"><!--ssr:note--></p>
         </div>
         <div class="hero__aside">
-            <span class="pill pill--live"><span class="dot dot--pulse"></span>схема залу оновлюється наживо</span>
+            <!-- data-i18n на внутрішньому span, а не на pill: переклад замінює
+                 весь textContent вузла, і крапка-пульс зникла б разом із ним. -->
+            <span class="pill pill--live"><span class="dot dot--pulse"></span><span data-i18n>схема залу оновлюється наживо</span></span>
         </div>
     </section>
 
-    <nav class="daybar" id="days" aria-label="Дні" data-i18n-attr="aria-label|Дні"></nav>
+    <nav class="daybar" id="days" aria-label="Дні" data-i18n-attr="aria-label|Дні"><!--ssr:days--></nav>
     <div class="movies" id="movies">
-        <p class="muted">Завантажую розклад…</p>
+        <!--ssr:movies-->
     </div>
 </main>
 <script type="module" src="/js/schedule.js"></script>
