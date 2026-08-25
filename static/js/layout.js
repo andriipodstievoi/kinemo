@@ -26,11 +26,16 @@ const PIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 
 /** 0 — «усі кінотеатри». */
 export function selectedCinema() {
+    const cookie = document.cookie.match(/(?:^|;\s*)kinemo\.cinema=(\d+)/);
+    if (cookie) return Number(cookie[1]) || 0;
     return Number(localStorage.getItem(STORAGE_KEY)) || 0;
 }
 
 export function setSelectedCinema(id) {
     localStorage.setItem(STORAGE_KEY, String(id || 0));
+    // Вибір їде і в cookie: сервер малює розклад саме обраного кінотеатру, а
+    // localStorage він не бачить.
+    document.cookie = `kinemo.cinema=${id || 0}; path=/; max-age=31536000; samesite=lax`;
 }
 
 let cinemasCache = null;
@@ -229,11 +234,43 @@ function footer() {
 }
 
 /**
+ * Оживляє шапку, яку намалював сервер: вішає обробники на готові вузли.
+ *
+ * Перемальовувати її наново не можна — саме поява шапки посеред завантаження
+ * і зсувала сторінку вниз (див. app/render.py).
+ */
+function adoptChrome(bar, cinemas, onCinemaChange) {
+    for (const button of bar.querySelectorAll('.langs__item')) {
+        button.addEventListener('click', () => setLang(button.getAttribute('lang')));
+    }
+
+    const select = bar.querySelector('.picker select');
+    const name = bar.querySelector('.picker__name');
+    if (select) {
+        select.value = String(selectedCinema());
+        select.addEventListener('change', (event) => {
+            const id = Number(event.target.value);
+            setSelectedCinema(id);
+            const picked = cinemas.find((c) => c.id === id);
+            if (name) name.textContent = picked ? picked.name : t('Усі кінотеатри');
+            if (onCinemaChange) onCinemaChange(id);
+        });
+    }
+}
+
+/**
  * Малює шапку й підвал навколо вмісту сторінки.
  * onCinemaChange викликається, коли людина перемикає кінотеатр у селекторі.
  */
 export async function mountChrome({ active, onCinemaChange } = {}) {
     const cinemas = await loadCinemas().catch(() => []);
+
+    const ready = document.querySelector('header.topbar');
+    if (ready) {
+        adoptChrome(ready, cinemas, onCinemaChange);
+        applyStatic();
+        return cinemas;
+    }
 
     const bar = el('header', { class: 'topbar' }, [
         el('div', { class: 'topbar__inner' }, [
